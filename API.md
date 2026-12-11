@@ -1,6 +1,6 @@
 # API
 
-The Phase 1 API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
+The Phase 1 and Phase 2 API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
 
 Base path:
 
@@ -18,7 +18,7 @@ Authorization: Bearer <supabase-access-token>
 
 The API verifies the token server-side with Supabase Auth. A missing, invalid, or expired token returns `401 UNAUTHENTICATED`.
 
-Clients must not send a user ID, role, or membership as an authority. The API resolves the user from the verified token.
+Clients must not send a user ID, role, membership, or production ownership as authority. The API resolves the user from the verified token.
 
 ## Envelopes
 
@@ -75,6 +75,137 @@ Validation errors may include a safe `details` object. Unexpected exceptions nev
 
 `OWNER` and `PRODUCER` can manage members and invitations. Only `OWNER` can delete a production or assign/remove an owner role.
 
+## Phase 2 endpoints
+
+All Phase 2 routes are nested under a production ID. `productionId` and every resource ID are UUIDs.
+
+### Crew
+
+| Method   | Path                                                       | Required authority                       | Purpose                                      |
+| -------- | ---------------------------------------------------------- | ---------------------------------------- | -------------------------------------------- |
+| `GET`    | `/productions/:productionId/crew`                          | `crew.read`                              | List/filter the broad crew directory        |
+| `POST`   | `/productions/:productionId/crew`                          | `crew.manage`                            | Create a crew record                         |
+| `GET`    | `/productions/:productionId/crew/me`                       | `crew.self.read`                         | Read the caller's linked crew profile       |
+| `GET`    | `/productions/:productionId/crew/:crewMemberId`            | `crew.read`                              | Read one crew record                        |
+| `PATCH`  | `/productions/:productionId/crew/:crewMemberId`            | `crew.manage`                            | Update one crew record                      |
+| `DELETE` | `/productions/:productionId/crew/:crewMemberId`            | `crew.manage`                            | Delete one crew record                      |
+| `PATCH`  | `/productions/:productionId/crew/:crewMemberId/availability` | `crew.availability.manage`               | Update a crew record's availability         |
+
+A `CREW_MEMBER` receives `crew.self.read` and `crew.availability.manage`, but not `crew.read`. The database additionally restricts a crew member's availability update to the crew record linked to the caller's own production membership.
+
+Crew list filters are `department`, `availability`, `search`, and `sort` (`name`, `availability`, `createdAt`, `updatedAt`).
+
+### Task categories
+
+| Method   | Path                                                               | Required authority | Purpose                         |
+| -------- | ------------------------------------------------------------------ | ------------------ | ------------------------------- |
+| `GET`    | `/productions/:productionId/task-categories`                        | Broad or assigned task read | List task categories |
+| `POST`   | `/productions/:productionId/task-categories`                        | `tasks.manage`     | Create a category               |
+| `GET`    | `/productions/:productionId/task-categories/:taskCategoryId`        | Broad or assigned task read | Read one category |
+| `PATCH`  | `/productions/:productionId/task-categories/:taskCategoryId`        | `tasks.manage`     | Update one category             |
+| `DELETE` | `/productions/:productionId/task-categories/:taskCategoryId`        | `tasks.manage`     | Delete one unused category      |
+
+Every production is seeded with these four default categories:
+
+1. `Script & Development`
+2. `Casting & Talent`
+3. `Locations & Art Direction`
+4. `Tech, Crew & Logistics`
+
+Task-category list filters are `search` and `sort` (`name`, `sortOrder`, `createdAt`, `updatedAt`).
+
+### Tasks
+
+| Method   | Path                                                | Required authority                  | Purpose                         |
+| -------- | --------------------------------------------------- | ----------------------------------- | ------------------------------- |
+| `GET`    | `/productions/:productionId/tasks`                  | Broad or assigned task read         | List tasks                      |
+| `POST`   | `/productions/:productionId/tasks`                  | `tasks.manage`                      | Create a task                   |
+| `GET`    | `/productions/:productionId/tasks/:taskId`          | Broad or assigned task read         | Read one task                   |
+| `PATCH`  | `/productions/:productionId/tasks/:taskId`          | `tasks.manage`                      | Update one task                 |
+| `DELETE` | `/productions/:productionId/tasks/:taskId`          | `tasks.manage`                      | Delete one task                 |
+
+A task requires a category from the same production. It may include a due date, status, description, up to 100 unique crew assignee IDs, and ordered steps. On create, `assigneeCrewMemberIds` and `steps` become the initial complete lists. On update, each supplied array replaces the persisted list; an omitted array is retained.
+
+Task list filters are `categoryId`, `status`, `assigneeCrewMemberId`, `dueFrom`, `dueTo`, `search`, and `sort` (`title`, `dueDate`, `status`, `createdAt`, `updatedAt`). `dueFrom` must not be later than `dueTo`.
+
+### Casting
+
+| Method   | Path                                                        | Required authority | Purpose                                  |
+| -------- | ----------------------------------------------------------- | ------------------ | ---------------------------------------- |
+| `GET`    | `/productions/:productionId/casting`                        | `casting.read`     | List casting profiles                    |
+| `POST`   | `/productions/:productionId/casting`                        | `casting.manage`   | Create a casting profile                 |
+| `GET`    | `/productions/:productionId/casting/:castingActorId`        | `casting.read`     | Read one casting profile                 |
+| `PATCH`  | `/productions/:productionId/casting/:castingActorId`        | `casting.manage`   | Update one casting profile               |
+| `DELETE` | `/productions/:productionId/casting/:castingActorId`        | `casting.manage`   | Delete one casting profile               |
+| `POST`   | `/productions/:productionId/casting/:castingActorId/photo`  | `casting.manage`   | Upload or replace a private casting photo |
+
+Casting list filters are `status`, `search`, and `sort` (`name`, `status`, `createdAt`, `updatedAt`).
+
+Photo upload uses `multipart/form-data` with one required `file` field. The API accepts only:
+
+- `image/jpeg`
+- `image/png`
+- `image/webp`
+- maximum 5 MiB
+
+Photos are stored in a private Supabase Storage bucket. The response contains photo metadata and a short-lived signed URL (currently five minutes); it does not expose the storage object path. Uploading again replaces the profile's current photo.
+
+### Planning scenes
+
+| Method   | Path                                           | Required authority | Purpose                              |
+| -------- | ---------------------------------------------- | ------------------ | ------------------------------------ |
+| `GET`    | `/productions/:productionId/scenes`            | `scenes.read`      | List planning scenes                 |
+| `POST`   | `/productions/:productionId/scenes`            | `scenes.manage`    | Create a planning scene              |
+| `GET`    | `/productions/:productionId/scenes/:sceneId`   | `scenes.read`      | Read one planning scene              |
+| `PATCH`  | `/productions/:productionId/scenes/:sceneId`   | `scenes.manage`    | Update one planning scene            |
+| `DELETE` | `/productions/:productionId/scenes/:sceneId`   | `scenes.manage`    | Delete one unreferenced scene        |
+
+A scene contains a unique production-local scene number, slugline, optional location and script notes, and sort order. These are planning records for call sheets only. This endpoint does not implement Phase 3 shots, takes, camera clip records, or shot approval.
+
+Scene list filters are `search` and `sort` (`sceneNumber`, `sortOrder`, `createdAt`, `updatedAt`).
+
+### Call sheets
+
+| Method   | Path                                                          | Required authority                  | Purpose                              |
+| -------- | ------------------------------------------------------------- | ----------------------------------- | ------------------------------------ |
+| `GET`    | `/productions/:productionId/call-sheets`                       | Broad or assigned schedule read     | List call sheets                     |
+| `POST`   | `/productions/:productionId/call-sheets`                       | `schedules.manage`                  | Create a call sheet                  |
+| `GET`    | `/productions/:productionId/call-sheets/:callSheetId`          | Broad or assigned schedule read     | Read one call sheet                  |
+| `PATCH`  | `/productions/:productionId/call-sheets/:callSheetId`          | `schedules.manage`                  | Update one call sheet                |
+| `DELETE` | `/productions/:productionId/call-sheets/:callSheetId`          | `schedules.manage`                  | Delete one call sheet                |
+| `POST`   | `/productions/:productionId/call-sheets/:callSheetId/duplicate` | `schedules.manage`                  | Duplicate one call sheet             |
+
+A call sheet includes the shooting date, day label, crew call, optional first shot/wrap/basecamp/weather/sunset/hospital/notes/status, and three nested lists:
+
+- `scenes`: scene references, descriptions, scheduled times, cast/crew requirements, completion status, and order;
+- `crew`: crew-member references, call/preparation/on-set times, and confirmation status;
+- `cast`: casting-actor references, call/preparation/on-set times, and confirmation status.
+
+Nested arrays are complete replacement lists when supplied on create or update. An omitted array on update is retained. Every referenced scene, crew member, or casting actor must belong to the same production.
+
+The duplicate request body is optional:
+
+```json
+{
+  "dayLabel": "Day 12A",
+  "shootingDate": "2026-12-23"
+}
+```
+
+Duplication copies the source sheet's fields and all nested scene, crew, and cast assignments. The overrides are optional: an omitted date preserves the source date, and an omitted label receives a generated unique copy label.
+
+Call-sheet list filters are `status`, `shootingDate`, and `sort` (`shootingDate`, `dayLabel`, `status`, `createdAt`, `updatedAt`).
+
+## Assigned-scope behavior
+
+Task/category and call-sheet read routes accept either the broad capability or the assigned-scope capability:
+
+- task reads: `tasks.read` or `tasks.assigned.read`;
+- task-category reads: `tasks.read` or `tasks.assigned.read`;
+- call-sheet reads: `schedules.read` or `schedules.assigned.read`.
+
+For `CREW_MEMBER`, RLS narrows those results to assigned records. The broad crew, casting, and planning-scene routes remain unavailable. The service intentionally does not infer broad access from assigned-scope access.
+
 ## Pagination
 
 List endpoints accept:
@@ -95,6 +226,8 @@ Response:
   }
 }
 ```
+
+Unknown query parameters are rejected for Phase 2 list endpoints.
 
 ## Production operations
 
@@ -130,7 +263,7 @@ A null `logline` explicitly clears it. Omitted fields remain unchanged.
 
 ### Delete
 
-Deletion requires `production.delete`. It cascades to memberships and invitations while retaining audit/event history with a null production reference.
+Deletion requires `production.delete`. It cascades to memberships, invitations, and Phase 2 production data while retaining audit/event history with a null production reference.
 
 ## Member operations
 
@@ -183,19 +316,40 @@ Acceptance requires a valid, unexpired, pending token and an authenticated user 
 
 ## Rate limiting
 
-Sensitive Phase 1 endpoints use a process-local limiter:
+Sensitive operations use a process-local limiter keyed by authenticated user and operation:
 
-| Operation         | Limit                  |
-| ----------------- | ---------------------- |
-| Create production | 10 per user per minute |
-| Create invitation | 20 per user per minute |
-| Accept invitation | 30 per user per minute |
+| Operation                         | Limit                  |
+| --------------------------------- | ---------------------- |
+| Create production                 | 10 per user per minute |
+| Create invitation                 | 20 per user per minute |
+| Accept invitation                 | 30 per user per minute |
+| Create crew record                | 30 per user per minute |
+| Update crew record                | 60 per user per minute |
+| Delete crew record                | 30 per user per minute |
+| Update crew availability           | 60 per user per minute |
+| Create task category              | 30 per user per minute |
+| Update task category              | 60 per user per minute |
+| Delete task category              | 30 per user per minute |
+| Create task                       | 60 per user per minute |
+| Update task                       | 120 per user per minute |
+| Delete task                       | 60 per user per minute |
+| Create casting profile            | 30 per user per minute |
+| Update casting profile            | 60 per user per minute |
+| Delete casting profile            | 30 per user per minute |
+| Upload casting photo              | 20 per user per minute |
+| Create planning scene             | 60 per user per minute |
+| Update planning scene             | 120 per user per minute |
+| Delete planning scene             | 60 per user per minute |
+| Create call sheet                 | 30 per user per minute |
+| Update call sheet                 | 60 per user per minute |
+| Delete call sheet                 | 30 per user per minute |
+| Duplicate call sheet              | 30 per user per minute |
 
-A limited request returns `429 RATE_LIMITED` with `retryAfterSeconds` in `details`. The limiter is intentionally local in Phase 1; a multi-instance deployment requires a shared store.
+A limited request returns `429 RATE_LIMITED` with `retryAfterSeconds` in `details`. The limiter is intentionally process-local; a multi-instance deployment requires a shared store.
 
 ## Isolation behavior
 
-A caller who is not a member of a production receives `404 NOT_FOUND` for that production, its members, or its member records. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`.
+A caller who is not a member of a production receives `404 NOT_FOUND` for that production or its resources. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`. Cross-production task/category/scene/crew/cast references are rejected by the database transaction and surface as a safe conflict error.
 
 ## Shared client
 
@@ -211,10 +365,13 @@ const api = createSampadaClient({
 The client:
 
 - adds the bearer token;
-- serializes JSON;
+- serializes JSON and supports `FormData` photo upload;
 - applies a configurable timeout (default 15 seconds);
 - unwraps successful envelopes;
-- throws `SampadaApiError` with code, status, message, and optional details.
+- throws `SampadaApiError` with code, status, message, and optional details;
+- exposes Phase 1 methods plus `crew`, `taskCategories`, `tasks`, `casting`, `scenes`, and `callSheets` resource groups.
+
+The mobile client can call Phase 2 methods, but no mobile Phase 2 screen currently invokes them.
 
 ## Contract workflow
 
