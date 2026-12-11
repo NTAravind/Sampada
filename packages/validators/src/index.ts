@@ -1,0 +1,562 @@
+import {
+  CALL_SHEET_SCENE_COMPLETION_STATUSES,
+  CALL_SHEET_STATUSES,
+  CASTING_STATUSES,
+  CREW_AVAILABILITIES,
+  CREW_DEPARTMENTS,
+  CONFIRMATION_STATUSES,
+  PRODUCTION_ROLES,
+  TASK_STATUSES,
+} from "@sampada/types";
+import { z } from "zod";
+
+const normalizedEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email("Enter a valid email address."));
+
+const slug = z
+  .string()
+  .trim()
+  .min(2)
+  .max(80)
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    "Use lowercase letters, numbers, and single hyphens.",
+  );
+
+export const uuidSchema = z.uuid();
+
+export const productionDateSchema = z.iso.date(
+  "Enter a valid ISO date (YYYY-MM-DD).",
+);
+
+export const productionLocalTimeSchema = z
+  .string()
+  .regex(
+    /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/,
+    "Enter a valid production-local time as HH:mm or HH:mm:ss.",
+  );
+
+export const nullableProductionDateSchema = productionDateSchema.nullable();
+export const nullableProductionLocalTimeSchema =
+  productionLocalTimeSchema.nullable();
+
+export const signInSchema = z
+  .object({
+    email: normalizedEmail,
+    password: z.string().min(8, "Password must contain at least 8 characters."),
+  })
+  .strict();
+
+export const signUpSchema = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .min(2, "Display name must contain at least 2 characters.")
+      .max(80),
+    email: normalizedEmail,
+    password: z
+      .string()
+      .min(8, "Password must contain at least 8 characters.")
+      .regex(/[a-zA-Z]/, "Password must contain a letter.")
+      .regex(/[0-9]/, "Password must contain a number."),
+  })
+  .strict();
+
+export const productionCreateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    slug: slug.optional(),
+    logline: z.string().trim().max(500).nullable().optional(),
+  })
+  .strict();
+
+export const productionUpdateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    slug: slug.optional(),
+    logline: z.string().trim().max(500).nullable().optional(),
+    status: z.enum(["ACTIVE", "ARCHIVED"]).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const invitationCreateSchema = z
+  .object({
+    email: normalizedEmail,
+    role: z.enum(PRODUCTION_ROLES),
+  })
+  .strict();
+
+export const memberRoleUpdateSchema = z
+  .object({
+    role: z.enum(PRODUCTION_ROLES),
+  })
+  .strict();
+
+export const acceptInvitationSchema = z
+  .object({
+    token: z.string().trim().min(32).max(256),
+  })
+  .strict();
+
+export const paginationSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+const phase2PaginationSchema = paginationSchema.strict();
+
+const crewName = z.string().trim().min(2).max(120);
+const crewTitle = z.string().trim().min(2).max(120);
+const crewPhone = z.string().trim().min(7).max(30);
+const crewRate = z.number().nonnegative().max(9_999_999_999.99);
+const crewNotes = z.string().trim().max(2000);
+
+export const crewMemberCreateSchema = z
+  .object({
+    productionMemberId: uuidSchema.nullable().optional(),
+    name: crewName,
+    title: crewTitle,
+    department: z.enum(CREW_DEPARTMENTS),
+    email: normalizedEmail.nullable().optional(),
+    phone: crewPhone.nullable().optional(),
+    dayRate: crewRate.nullable().optional(),
+    projectRate: crewRate.nullable().optional(),
+    availability: z.enum(CREW_AVAILABILITIES).default("AVAILABLE"),
+    notes: crewNotes.nullable().optional(),
+  })
+  .strict();
+
+export const crewMemberUpdateSchema = z
+  .object({
+    productionMemberId: uuidSchema.nullable().optional(),
+    name: crewName.optional(),
+    title: crewTitle.optional(),
+    department: z.enum(CREW_DEPARTMENTS).optional(),
+    email: normalizedEmail.nullable().optional(),
+    phone: crewPhone.nullable().optional(),
+    dayRate: crewRate.nullable().optional(),
+    projectRate: crewRate.nullable().optional(),
+    availability: z.enum(CREW_AVAILABILITIES).optional(),
+    notes: crewNotes.nullable().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const crewAvailabilityUpdateSchema = z
+  .object({
+    availability: z.enum(CREW_AVAILABILITIES),
+  })
+  .strict();
+
+export const crewMemberListQuerySchema = phase2PaginationSchema
+  .extend({
+    department: z.enum(CREW_DEPARTMENTS).optional(),
+    availability: z.enum(CREW_AVAILABILITIES).optional(),
+    search: z.string().trim().min(1).max(120).optional(),
+    sort: z.enum(["name", "availability", "createdAt", "updatedAt"]).optional(),
+  })
+  .strict();
+
+export const taskCategoryCreateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80),
+    sortOrder: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+
+export const taskCategoryUpdateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80).optional(),
+    sortOrder: z.number().int().nonnegative().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const taskCategoryListQuerySchema = phase2PaginationSchema
+  .extend({
+    search: z.string().trim().min(1).max(80).optional(),
+    sort: z.enum(["name", "sortOrder", "createdAt", "updatedAt"]).optional(),
+  })
+  .strict();
+
+export const taskStepInputSchema = z
+  .object({
+    label: z.string().trim().min(1).max(200),
+    completed: z.boolean().default(false),
+    position: z.number().int().nonnegative(),
+  })
+  .strict();
+
+const taskStepsSchema = z
+  .array(taskStepInputSchema)
+  .superRefine((steps, context) => {
+    const positions = new Set<number>();
+
+    for (const [index, step] of steps.entries()) {
+      if (positions.has(step.position)) {
+        context.addIssue({
+          code: "custom",
+          message: "Task step positions must be unique.",
+          path: [index, "position"],
+        });
+      }
+      positions.add(step.position);
+    }
+  });
+
+const taskAssigneeIdsSchema = z
+  .array(uuidSchema)
+  .max(100)
+  .refine((ids) => new Set(ids).size === ids.length, {
+    message: "Assignee crew member IDs must be unique.",
+  });
+
+export const taskCreateSchema = z
+  .object({
+    categoryId: uuidSchema,
+    title: z.string().trim().min(2).max(200),
+    // Database category ownership is mandatory.
+    description: z.string().trim().max(5000).nullable().optional(),
+    status: z.enum(TASK_STATUSES).default("TODO"),
+    dueDate: nullableProductionDateSchema.optional(),
+    assigneeCrewMemberIds: taskAssigneeIdsSchema.optional(),
+    steps: taskStepsSchema.optional(),
+  })
+  .strict();
+
+export const taskUpdateSchema = z
+  .object({
+    categoryId: uuidSchema.optional(),
+    title: z.string().trim().min(2).max(200).optional(),
+    description: z.string().trim().max(5000).nullable().optional(),
+    status: z.enum(TASK_STATUSES).optional(),
+    dueDate: nullableProductionDateSchema.optional(),
+    assigneeCrewMemberIds: taskAssigneeIdsSchema.optional(),
+    steps: taskStepsSchema.optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const taskListQuerySchema = phase2PaginationSchema
+  .extend({
+    categoryId: uuidSchema.optional(),
+    status: z.enum(TASK_STATUSES).optional(),
+    assigneeCrewMemberId: uuidSchema.optional(),
+    dueFrom: productionDateSchema.optional(),
+    dueTo: productionDateSchema.optional(),
+    search: z.string().trim().min(1).max(200).optional(),
+    sort: z
+      .enum(["title", "dueDate", "status", "createdAt", "updatedAt"])
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (value) => !value.dueFrom || !value.dueTo || value.dueFrom <= value.dueTo,
+    {
+      message: "dueFrom must be on or before dueTo.",
+      path: ["dueFrom"],
+    },
+  );
+
+const castingLanguagesSchema = z
+  .array(z.string().trim().min(1).max(50))
+  .max(20)
+  .refine((languages) => new Set(languages).size === languages.length, {
+    message: "Languages must be unique.",
+  });
+
+export const castingActorCreateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    age: z.number().int().min(0).max(120).nullable().optional(),
+    characterRole: z.string().trim().min(1).max(120).nullable().optional(),
+    languages: castingLanguagesSchema.optional(),
+    email: normalizedEmail.nullable().optional(),
+    phone: crewPhone.nullable().optional(),
+    instagramUrl: z.url().max(500).nullable().optional(),
+    auditionNotes: z.string().trim().max(5000).nullable().optional(),
+    status: z.enum(CASTING_STATUSES).default("NOT_REACHED_OUT"),
+  })
+  .strict();
+
+export const castingActorUpdateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    age: z.number().int().min(0).max(120).nullable().optional(),
+    characterRole: z.string().trim().min(1).max(120).nullable().optional(),
+    languages: castingLanguagesSchema.optional(),
+    email: normalizedEmail.nullable().optional(),
+    phone: crewPhone.nullable().optional(),
+    instagramUrl: z.url().max(500).nullable().optional(),
+    auditionNotes: z.string().trim().max(5000).nullable().optional(),
+    status: z.enum(CASTING_STATUSES).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const castingActorListQuerySchema = phase2PaginationSchema
+  .extend({
+    status: z.enum(CASTING_STATUSES).optional(),
+    search: z.string().trim().min(1).max(120).optional(),
+    sort: z.enum(["name", "status", "createdAt", "updatedAt"]).optional(),
+  })
+  .strict();
+
+export const sceneCreateSchema = z
+  .object({
+    sceneNumber: z.string().trim().min(1).max(40),
+    slugline: z.string().trim().min(1).max(500),
+    location: z.string().trim().max(240).nullable().optional(),
+    scriptNotes: z.string().trim().max(5000).nullable().optional(),
+    sortOrder: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+
+export const sceneUpdateSchema = z
+  .object({
+    sceneNumber: z.string().trim().min(1).max(40).optional(),
+    slugline: z.string().trim().min(1).max(500).optional(),
+    location: z.string().trim().max(240).nullable().optional(),
+    scriptNotes: z.string().trim().max(5000).nullable().optional(),
+    sortOrder: z.number().int().nonnegative().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const sceneListQuerySchema = phase2PaginationSchema
+  .extend({
+    search: z.string().trim().min(1).max(500).optional(),
+    sort: z
+      .enum(["sceneNumber", "sortOrder", "createdAt", "updatedAt"])
+      .optional(),
+  })
+  .strict();
+
+const callSheetSceneInputSchema = z
+  .object({
+    sceneId: uuidSchema,
+    description: z.string().trim().max(500).nullable().optional(),
+    scheduledTime: nullableProductionLocalTimeSchema.optional(),
+    castRequirements: z
+      .array(z.string().trim().min(1).max(120))
+      .max(100)
+      .default([]),
+    crewRequirements: z
+      .array(z.string().trim().min(1).max(120))
+      .max(100)
+      .default([]),
+    completionStatus: z
+      .enum(CALL_SHEET_SCENE_COMPLETION_STATUSES)
+      .default("NOT_STARTED"),
+    position: z.number().int().nonnegative(),
+  })
+  .strict();
+
+const callSheetParticipantSchema = z
+  .object({
+    callTime: productionLocalTimeSchema,
+    hairMakeupWardrobeTime: nullableProductionLocalTimeSchema.optional(),
+    onSetTime: nullableProductionLocalTimeSchema.optional(),
+    confirmationStatus: z.enum(CONFIRMATION_STATUSES).default("PENDING"),
+  })
+  .strict();
+
+const callSheetCrewInputSchema = callSheetParticipantSchema
+  .extend({
+    crewMemberId: uuidSchema,
+  })
+  .strict();
+
+const callSheetCastInputSchema = callSheetParticipantSchema
+  .extend({
+    castingActorId: uuidSchema,
+  })
+  .strict();
+
+const callSheetSceneArraySchema = z
+  .array(callSheetSceneInputSchema)
+  .superRefine((scenes, context) => {
+    const sceneIds = new Set<string>();
+    const positions = new Set<number>();
+
+    for (const [index, scene] of scenes.entries()) {
+      if (sceneIds.has(scene.sceneId)) {
+        context.addIssue({
+          code: "custom",
+          message: "A scene may appear only once in a call sheet.",
+          path: [index, "sceneId"],
+        });
+      }
+      if (positions.has(scene.position)) {
+        context.addIssue({
+          code: "custom",
+          message: "Call sheet scene positions must be unique.",
+          path: [index, "position"],
+        });
+      }
+      sceneIds.add(scene.sceneId);
+      positions.add(scene.position);
+    }
+  });
+
+const callSheetCrewArraySchema = z
+  .array(callSheetCrewInputSchema)
+  .superRefine((entries, context) => {
+    const crewMemberIds = new Set<string>();
+
+    for (const [index, entry] of entries.entries()) {
+      if (crewMemberIds.has(entry.crewMemberId)) {
+        context.addIssue({
+          code: "custom",
+          message: "A crew member may appear only once in a call sheet.",
+          path: [index, "crewMemberId"],
+        });
+      }
+      crewMemberIds.add(entry.crewMemberId);
+    }
+  })
+  .refine(
+    (entries) =>
+      new Set(entries.map((entry) => entry.crewMemberId)).size ===
+      entries.length,
+    {
+      message: "A crew member may appear only once in a call sheet.",
+    },
+  );
+
+const callSheetCastArraySchema = z
+  .array(callSheetCastInputSchema)
+  .superRefine((entries, context) => {
+    const castingActorIds = new Set<string>();
+
+    for (const [index, entry] of entries.entries()) {
+      if (castingActorIds.has(entry.castingActorId)) {
+        context.addIssue({
+          code: "custom",
+          message: "A cast member may appear only once in a call sheet.",
+          path: [index, "castingActorId"],
+        });
+      }
+      castingActorIds.add(entry.castingActorId);
+    }
+  })
+  .refine(
+    (entries) =>
+      new Set(entries.map((entry) => entry.castingActorId)).size ===
+      entries.length,
+    {
+      message: "A cast member may appear only once in a call sheet.",
+    },
+  );
+
+export const callSheetCreateSchema = z
+  .object({
+    status: z.enum(CALL_SHEET_STATUSES).default("DRAFT"),
+    dayLabel: z.string().trim().min(1).max(80),
+    shootingDate: productionDateSchema,
+    crewCall: productionLocalTimeSchema,
+    firstShot: nullableProductionLocalTimeSchema.optional(),
+    estimatedWrap: nullableProductionLocalTimeSchema.optional(),
+    basecampLocation: z.string().trim().min(2).max(240).nullable().optional(),
+    weather: z.string().trim().max(240).nullable().optional(),
+    sunset: nullableProductionLocalTimeSchema.optional(),
+    nearestHospital: z.string().trim().min(2).max(240).nullable().optional(),
+    firstAdNotes: z.string().trim().max(10000).nullable().optional(),
+    scenes: callSheetSceneArraySchema.optional(),
+    crew: callSheetCrewArraySchema.optional(),
+    cast: callSheetCastArraySchema.optional(),
+  })
+  .strict();
+
+export const callSheetUpdateSchema = z
+  .object({
+    status: z.enum(CALL_SHEET_STATUSES).optional(),
+    dayLabel: z.string().trim().min(1).max(80).optional(),
+    shootingDate: productionDateSchema.optional(),
+    crewCall: productionLocalTimeSchema.optional(),
+    firstShot: nullableProductionLocalTimeSchema.optional(),
+    estimatedWrap: nullableProductionLocalTimeSchema.optional(),
+    basecampLocation: z.string().trim().min(2).max(240).nullable().optional(),
+    weather: z.string().trim().max(240).nullable().optional(),
+    sunset: nullableProductionLocalTimeSchema.optional(),
+    nearestHospital: z.string().trim().min(2).max(240).nullable().optional(),
+    firstAdNotes: z.string().trim().max(10000).nullable().optional(),
+    scenes: callSheetSceneArraySchema.optional(),
+    crew: callSheetCrewArraySchema.optional(),
+    cast: callSheetCastArraySchema.optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const callSheetDuplicateSchema = z
+  .object({
+    dayLabel: z.string().trim().min(1).max(80).optional(),
+    shootingDate: productionDateSchema.optional(),
+  })
+  .strict();
+
+export const callSheetListQuerySchema = phase2PaginationSchema
+  .extend({
+    status: z.enum(CALL_SHEET_STATUSES).optional(),
+    shootingDate: productionDateSchema.optional(),
+    sort: z
+      .enum(["shootingDate", "dayLabel", "status", "createdAt", "updatedAt"])
+      .optional(),
+  })
+  .strict();
+
+export type SignInInput = z.infer<typeof signInSchema>;
+export type SignUpInput = z.infer<typeof signUpSchema>;
+export type ProductionCreateInput = z.infer<typeof productionCreateSchema>;
+export type ProductionUpdateInput = z.infer<typeof productionUpdateSchema>;
+export type InvitationCreateInput = z.infer<typeof invitationCreateSchema>;
+export type MemberRoleUpdateInput = z.infer<typeof memberRoleUpdateSchema>;
+export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
+export type PaginationInput = z.infer<typeof paginationSchema>;
+export type CrewMemberCreateInput = z.infer<typeof crewMemberCreateSchema>;
+export type CrewMemberUpdateInput = z.infer<typeof crewMemberUpdateSchema>;
+export type CrewAvailabilityUpdateInput = z.infer<
+  typeof crewAvailabilityUpdateSchema
+>;
+export type CrewMemberListQueryInput = z.infer<
+  typeof crewMemberListQuerySchema
+>;
+export type TaskCategoryCreateInput = z.infer<typeof taskCategoryCreateSchema>;
+export type TaskCategoryUpdateInput = z.infer<typeof taskCategoryUpdateSchema>;
+export type TaskCategoryListQueryInput = z.infer<
+  typeof taskCategoryListQuerySchema
+>;
+export type TaskCreateInput = z.infer<typeof taskCreateSchema>;
+export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
+export type TaskListQueryInput = z.infer<typeof taskListQuerySchema>;
+export type CastingActorCreateInput = z.infer<typeof castingActorCreateSchema>;
+export type CastingActorUpdateInput = z.infer<typeof castingActorUpdateSchema>;
+export type CastingActorListQueryInput = z.infer<
+  typeof castingActorListQuerySchema
+>;
+export type SceneCreateInput = z.infer<typeof sceneCreateSchema>;
+export type SceneUpdateInput = z.infer<typeof sceneUpdateSchema>;
+export type SceneListQueryInput = z.infer<typeof sceneListQuerySchema>;
+export type CallSheetDuplicateInput = z.infer<typeof callSheetDuplicateSchema>;
+export type CallSheetCreateInput = z.infer<typeof callSheetCreateSchema>;
+export type CallSheetUpdateInput = z.infer<typeof callSheetUpdateSchema>;
+export type CallSheetListQueryInput = z.infer<typeof callSheetListQuerySchema>;

@@ -1,0 +1,526 @@
+import type {
+  CallSheetListQuery,
+  CastingActorListQuery,
+  CrewMemberListQuery,
+  SceneListQuery,
+  TaskCategoryListQuery,
+  TaskListQuery,
+} from "@sampada/types";
+import type { components } from "./generated/openapi";
+
+export type ApiSchemas = components["schemas"];
+
+export interface SampadaClientOptions {
+  baseUrl: string;
+  getAccessToken: () => Promise<string | null>;
+  timeoutMs?: number;
+  fetch?: typeof globalThis.fetch;
+  onRequestError?: (error: unknown) => void;
+}
+
+export interface PaginationOptions {
+  page?: number;
+  pageSize?: number;
+  [key: string]: string | number | undefined;
+}
+
+export type CastingPhotoFile =
+  | Blob
+  | {
+      uri: string;
+      name?: string;
+      type?: string;
+    };
+
+export interface DeleteResult {
+  id: string;
+}
+
+export class SampadaApiError extends Error {
+  readonly code: ApiSchemas["ApiError"]["code"];
+  readonly status: number;
+  readonly details: unknown;
+
+  constructor(options: {
+    code: ApiSchemas["ApiError"]["code"];
+    message: string;
+    status: number;
+    details?: unknown;
+  }) {
+    super(options.message);
+    this.name = "SampadaApiError";
+    this.code = options.code;
+    this.status = options.status;
+    this.details = options.details;
+  }
+}
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  body?: unknown;
+  query?: object;
+  authenticated?: boolean;
+  timeoutMs?: number;
+};
+
+type ErrorEnvelope = {
+  success: false;
+  error: {
+    code: ApiSchemas["ApiError"]["code"];
+    message: string;
+    details?: unknown;
+  };
+};
+
+function isErrorEnvelope(value: unknown): value is ErrorEnvelope {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const candidate = value as Partial<ErrorEnvelope>;
+  return (
+    candidate.success === false &&
+    typeof candidate.error === "object" &&
+    candidate.error !== null &&
+    typeof candidate.error.code === "string" &&
+    typeof candidate.error.message === "string"
+  );
+}
+
+function buildUrl(
+  baseUrl: string,
+  path: string,
+  query?: RequestOptions["query"],
+): string {
+  const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+  const normalizedPath = path.replace(/^\//, "");
+  const url = new URL(normalizedPath, normalizedBase);
+
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== null) {
+      url.searchParams.set(key, String(value));
+    }
+  }
+
+  return url.toString();
+}
+
+export function createSampadaClient(options: SampadaClientOptions) {
+  const fetchImplementation = options.fetch ?? globalThis.fetch;
+  const timeoutMs = options.timeoutMs ?? 15_000;
+
+  async function request<T>(
+    path: string,
+    requestOptions: RequestOptions = {},
+  ): Promise<T> {
+    const controller = new AbortController();
+    const requestTimeoutMs = requestOptions.timeoutMs ?? timeoutMs;
+    const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
+    const headers = new Headers({ Accept: "application/json" });
+
+    if (requestOptions.authenticated !== false) {
+      const accessToken = await options.getAccessToken();
+      if (!accessToken) {
+        clearTimeout(timeout);
+        throw new SampadaApiError({
+          code: "UNAUTHENTICATED",
+          message: "A valid access token is required.",
+          status: 401,
+        });
+      }
+      headers.set("Authorization", `Bearer ${accessToken}`);
+    }
+
+    if (requestOptions.body !== undefined && !(requestOptions.body instanceof FormData)) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    try {
+      const requestInit: RequestInit = {
+        method: requestOptions.method ?? "GET",
+        headers,
+        signal: controller.signal,
+      };
+
+      if (requestOptions.body !== undefined) {
+        requestInit.body =
+          requestOptions.body instanceof FormData
+            ? requestOptions.body
+            : JSON.stringify(requestOptions.body);
+      }
+
+      const response = await fetchImplementation(
+        buildUrl(options.baseUrl, path, requestOptions.query),
+        requestInit,
+      );
+
+      const payload: unknown = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        if (isErrorEnvelope(payload)) {
+          throw new SampadaApiError({
+            code: payload.error.code,
+            message: payload.error.message,
+            status: response.status,
+            details: payload.error.details,
+          });
+        }
+
+        throw new SampadaApiError({
+          code: "INTERNAL_ERROR",
+          message: "The server could not complete the request.",
+          status: response.status,
+        });
+      }
+
+      if (
+        !payload ||
+        typeof payload !== "object" ||
+        !("success" in payload) ||
+        payload.success !== true ||
+        !("data" in payload)
+      ) {
+        throw new SampadaApiError({
+          code: "INTERNAL_ERROR",
+          message: "The server returned an invalid response.",
+          status: response.status,
+        });
+      }
+
+      return payload.data as T;
+    } catch (error) {
+      if (error instanceof SampadaApiError) {
+        throw error;
+      }
+
+      const isAbortError =
+        error instanceof Error && error.name === "AbortError";
+
+      if (isAbortError) {
+        throw new SampadaApiError({
+          code: "INTERNAL_ERROR",
+          message: "The request timed out.",
+          status: 408,
+        });
+      }
+
+      options.onRequestError?.(error);
+      throw new SampadaApiError({
+        code: "INTERNAL_ERROR",
+        message: "The API could not be reached.",
+        status: 0,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  return {
+    health: () =>
+      request<ApiSchemas["HealthSuccess"]["data"]>("/health", {
+        authenticated: false,
+      }),
+
+    me: {
+      get: () => request<ApiSchemas["MeSuccess"]["data"]>("/me"),
+    },
+
+    productions: {
+      list: (pagination: PaginationOptions = {}) =>
+        request<ApiSchemas["ProductionListSuccess"]["data"]>("/productions", {
+          query: pagination,
+        }),
+      create: (input: ApiSchemas["ProductionCreate"]) =>
+        request<ApiSchemas["ProductionSuccess"]["data"]>("/productions", {
+          method: "POST",
+          body: input,
+        }),
+      get: (productionId: string) =>
+        request<ApiSchemas["ProductionSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}`,
+        ),
+      update: (productionId: string, input: ApiSchemas["ProductionUpdate"]) =>
+        request<ApiSchemas["ProductionSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}`,
+          {
+            method: "PATCH",
+            body: input,
+          },
+        ),
+      remove: (productionId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    members: {
+      list: (productionId: string, pagination: PaginationOptions = {}) =>
+        request<ApiSchemas["MemberListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/members`,
+          { query: pagination },
+        ),
+      updateRole: (
+        productionId: string,
+        memberId: string,
+        input: ApiSchemas["MemberRoleUpdate"],
+      ) =>
+        request<ApiSchemas["MemberSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/members/${encodeURIComponent(memberId)}`,
+          {
+            method: "PATCH",
+            body: input,
+          },
+        ),
+      remove: (productionId: string, memberId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/members/${encodeURIComponent(memberId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    invitations: {
+      create: (productionId: string, input: ApiSchemas["InvitationCreate"]) =>
+        request<ApiSchemas["InvitationCreatedSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/invitations`,
+          {
+            method: "POST",
+            body: input,
+          },
+        ),
+      accept: (input: ApiSchemas["AcceptInvitation"]) =>
+        request<ApiSchemas["AcceptInvitationSuccess"]["data"]>(
+          "/invitations/accept",
+          {
+            method: "POST",
+            body: input,
+          },
+        ),
+    },
+
+    crew: {
+      list: (productionId: string, query: CrewMemberListQuery = {}) =>
+        request<ApiSchemas["CrewMemberListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/crew`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["CrewMemberCreate"]) =>
+        request<ApiSchemas["CrewMemberSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/crew`,
+          { method: "POST", body: input },
+        ),
+      me: (productionId: string) =>
+        request<ApiSchemas["CrewMemberSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/crew/me`,
+        ),
+      get: (productionId: string, crewMemberId: string) =>
+        request<ApiSchemas["CrewMemberSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/crew/${encodeURIComponent(crewMemberId)}`,
+        ),
+      update: (
+        productionId: string,
+        crewMemberId: string,
+        input: ApiSchemas["CrewMemberUpdate"],
+      ) =>
+        request<ApiSchemas["CrewMemberSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/crew/${encodeURIComponent(crewMemberId)}`,
+          { method: "PATCH", body: input },
+        ),
+      updateAvailability: (
+        productionId: string,
+        crewMemberId: string,
+        input: ApiSchemas["CrewAvailabilityUpdate"],
+      ) =>
+        request<ApiSchemas["CrewMemberSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/crew/${encodeURIComponent(crewMemberId)}/availability`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, crewMemberId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/crew/${encodeURIComponent(crewMemberId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    taskCategories: {
+      list: (productionId: string, query: TaskCategoryListQuery = {}) =>
+        request<ApiSchemas["TaskCategoryListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/task-categories`,
+          { query },
+        ),
+      create: (
+        productionId: string,
+        input: ApiSchemas["TaskCategoryCreate"],
+      ) =>
+        request<ApiSchemas["TaskCategorySuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/task-categories`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, taskCategoryId: string) =>
+        request<ApiSchemas["TaskCategorySuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/task-categories/${encodeURIComponent(taskCategoryId)}`,
+        ),
+      update: (
+        productionId: string,
+        taskCategoryId: string,
+        input: ApiSchemas["TaskCategoryUpdate"],
+      ) =>
+        request<ApiSchemas["TaskCategorySuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/task-categories/${encodeURIComponent(taskCategoryId)}`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, taskCategoryId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/task-categories/${encodeURIComponent(taskCategoryId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    tasks: {
+      list: (productionId: string, query: TaskListQuery = {}) =>
+        request<ApiSchemas["TaskListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/tasks`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["TaskCreate"]) =>
+        request<ApiSchemas["TaskSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/tasks`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, taskId: string) =>
+        request<ApiSchemas["TaskSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/tasks/${encodeURIComponent(taskId)}`,
+        ),
+      update: (productionId: string, taskId: string, input: ApiSchemas["TaskUpdate"]) =>
+        request<ApiSchemas["TaskSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/tasks/${encodeURIComponent(taskId)}`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, taskId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/tasks/${encodeURIComponent(taskId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    casting: {
+      list: (productionId: string, query: CastingActorListQuery = {}) =>
+        request<ApiSchemas["CastingActorListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/casting`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["CastingActorCreate"]) =>
+        request<ApiSchemas["CastingActorSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/casting`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, castingActorId: string) =>
+        request<ApiSchemas["CastingActorSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/casting/${encodeURIComponent(castingActorId)}`,
+        ),
+      update: (
+        productionId: string,
+        castingActorId: string,
+        input: ApiSchemas["CastingActorUpdate"],
+      ) =>
+        request<ApiSchemas["CastingActorSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/casting/${encodeURIComponent(castingActorId)}`,
+          { method: "PATCH", body: input },
+        ),
+      uploadPhoto: async (
+        productionId: string,
+        castingActorId: string,
+        file: CastingPhotoFile,
+        fileName?: string,
+      ) => {
+        const formData = new FormData();
+        const resolvedFileName =
+          fileName ?? ("name" in file ? file.name : undefined) ?? "casting-photo";
+        formData.append("file", file as Blob, resolvedFileName);
+
+        return request<ApiSchemas["CastingActorSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/casting/${encodeURIComponent(castingActorId)}/photo`,
+          { method: "POST", body: formData },
+        );
+      },
+      remove: (productionId: string, castingActorId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/casting/${encodeURIComponent(castingActorId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    scenes: {
+      list: (productionId: string, query: SceneListQuery = {}) =>
+        request<ApiSchemas["SceneListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/scenes`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["SceneCreate"]) =>
+        request<ApiSchemas["SceneSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/scenes`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, sceneId: string) =>
+        request<ApiSchemas["SceneSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/scenes/${encodeURIComponent(sceneId)}`,
+        ),
+      update: (
+        productionId: string,
+        sceneId: string,
+        input: ApiSchemas["SceneUpdate"],
+      ) =>
+        request<ApiSchemas["SceneSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/scenes/${encodeURIComponent(sceneId)}`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, sceneId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/scenes/${encodeURIComponent(sceneId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    callSheets: {
+      list: (productionId: string, query: CallSheetListQuery = {}) =>
+        request<ApiSchemas["CallSheetListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/call-sheets`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["CallSheetCreate"]) =>
+        request<ApiSchemas["CallSheetSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/call-sheets`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, callSheetId: string) =>
+        request<ApiSchemas["CallSheetSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/call-sheets/${encodeURIComponent(callSheetId)}`,
+        ),
+      update: (
+        productionId: string,
+        callSheetId: string,
+        input: ApiSchemas["CallSheetUpdate"],
+      ) =>
+        request<ApiSchemas["CallSheetSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/call-sheets/${encodeURIComponent(callSheetId)}`,
+          { method: "PATCH", body: input },
+        ),
+      duplicate: (
+        productionId: string,
+        callSheetId: string,
+        input: ApiSchemas["CallSheetDuplicate"] = {},
+      ) =>
+        request<ApiSchemas["CallSheetSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/call-sheets/${encodeURIComponent(callSheetId)}/duplicate`,
+          { method: "POST", body: input },
+        ),
+      remove: (productionId: string, callSheetId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/call-sheets/${encodeURIComponent(callSheetId)}`,
+          { method: "DELETE" },
+        ),
+    },
+  };
+}
+
+export type SampadaClient = ReturnType<typeof createSampadaClient>;

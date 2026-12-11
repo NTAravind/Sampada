@@ -1,0 +1,1492 @@
+import "server-only";
+
+import type {
+  CallSheetDto,
+  CastingActorDto,
+  CrewMemberDto,
+  PaginatedResponse,
+  SceneDto,
+  TaskCategoryDto,
+  TaskDto,
+} from "@sampada/types";
+import type {
+  CallSheetCreateInput,
+  CallSheetDuplicateInput,
+  CallSheetUpdateInput,
+  CastingActorCreateInput,
+  CastingActorListQueryInput,
+  CastingActorUpdateInput,
+  CrewAvailabilityUpdateInput,
+  CrewMemberCreateInput,
+  CrewMemberListQueryInput,
+  CrewMemberUpdateInput,
+  CallSheetListQueryInput,
+  SceneCreateInput,
+  SceneListQueryInput,
+  SceneUpdateInput,
+  TaskCategoryCreateInput,
+  TaskCategoryListQueryInput,
+  TaskCategoryUpdateInput,
+  TaskCreateInput,
+  TaskListQueryInput,
+  TaskUpdateInput,
+} from "@sampada/validators";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
+import {
+  assertDatabaseSuccess,
+  mapDatabaseError,
+} from "@/modules/api/core/database";
+import { ApiError } from "@/modules/api/core/errors";
+import {
+  requireProductionCapability,
+  requireProductionCapabilityAny,
+} from "@/modules/productions/server/authorization";
+import {
+  ProductionManagementRepository,
+  type CallSheetListOptions,
+  type CastingActorListOptions,
+  type CrewMemberListOptions,
+  type SceneListOptions,
+  type TaskCategoryListOptions,
+  type TaskListOptions,
+} from "./repository";
+
+function pageInfo(page: number, pageSize: number, total: number) {
+  return {
+    page,
+    pageSize,
+    total,
+    totalPages: total === 0 ? 0 : Math.ceil(total / pageSize),
+  };
+}
+
+function notFound(message: string): ApiError {
+  return new ApiError({ code: "NOT_FOUND", message, status: 404 });
+}
+
+export interface ProductionManagementRepositoryContract {
+  listCrewMembers(
+    productionId: string,
+    options: CrewMemberListOptions,
+  ): Promise<{ rows: CrewMemberDto[]; total: number }>;
+  findCrewMember(
+    productionId: string,
+    crewMemberId: string,
+  ): Promise<CrewMemberDto | null>;
+  findCrewMemberByProductionMemberId(
+    productionId: string,
+    productionMemberId: string,
+  ): Promise<CrewMemberDto | null>;
+  createCrewMember(
+    productionId: string,
+    values: {
+      productionMemberId: string | null;
+      name: string;
+      title: string;
+      department: Database["public"]["Enums"]["crew_department"];
+      email: string | null;
+      phone: string | null;
+      dayRate: number | null;
+      projectRate: number | null;
+      availability: Database["public"]["Enums"]["crew_availability"];
+      notes: string | null;
+    },
+  ): Promise<CrewMemberDto>;
+  updateCrewMember(
+    productionId: string,
+    crewMemberId: string,
+    values: {
+      productionMemberId: string | null;
+      name: string;
+      title: string;
+      department: Database["public"]["Enums"]["crew_department"];
+      email: string | null;
+      phone: string | null;
+      dayRate: number | null;
+      projectRate: number | null;
+      availability: Database["public"]["Enums"]["crew_availability"];
+      notes: string | null;
+    },
+  ): Promise<CrewMemberDto | null>;
+  updateCrewAvailability(
+    productionId: string,
+    crewMemberId: string,
+    availability: Database["public"]["Enums"]["crew_availability"],
+  ): Promise<CrewMemberDto | null>;
+  deleteCrewMember(
+    productionId: string,
+    crewMemberId: string,
+  ): Promise<string | null>;
+  listTaskCategories(
+    productionId: string,
+    options: TaskCategoryListOptions,
+  ): Promise<{ rows: TaskCategoryDto[]; total: number }>;
+  findTaskCategory(
+    productionId: string,
+    taskCategoryId: string,
+  ): Promise<TaskCategoryDto | null>;
+  createTaskCategory(
+    productionId: string,
+    values: { name: string; sortOrder?: number },
+  ): Promise<TaskCategoryDto>;
+  updateTaskCategory(
+    productionId: string,
+    taskCategoryId: string,
+    values: { name: string; sortOrder: number },
+  ): Promise<TaskCategoryDto | null>;
+  deleteTaskCategory(
+    productionId: string,
+    taskCategoryId: string,
+  ): Promise<string | null>;
+  listTasks(
+    productionId: string,
+    options: TaskListOptions,
+  ): Promise<{ rows: TaskDto[]; total: number }>;
+  findTask(
+    productionId: string,
+    taskId: string,
+  ): Promise<TaskDto | null>;
+  createTask(
+    productionId: string,
+    values: {
+      categoryId: string;
+      title: string;
+      description: string | null;
+      status: Database["public"]["Enums"]["task_status"];
+      dueDate: string | null;
+      assigneeCrewMemberIds: string[];
+      steps: Array<{
+        label: string;
+        completed: boolean;
+        position: number;
+      }>;
+    },
+  ): Promise<TaskDto>;
+  updateTask(
+    productionId: string,
+    taskId: string,
+    values: {
+      categoryId: string;
+      title: string;
+      description: string | null;
+      status: Database["public"]["Enums"]["task_status"];
+      dueDate: string | null;
+      assigneeCrewMemberIds: string[];
+      steps: Array<{
+        label: string;
+        completed: boolean;
+        position: number;
+      }>;
+    },
+  ): Promise<TaskDto | null>;
+  deleteTask(
+    productionId: string,
+    taskId: string,
+  ): Promise<string | null>;
+  listCastingActors(
+    productionId: string,
+    options: CastingActorListOptions,
+  ): Promise<{ rows: CastingActorDto[]; total: number }>;
+  findCastingActor(
+    productionId: string,
+    castingActorId: string,
+  ): Promise<CastingActorDto | null>;
+  createCastingActor(
+    productionId: string,
+    values: {
+      name: string;
+      age: number | null;
+      characterRole: string | null;
+      languages: string[];
+      email: string | null;
+      phone: string | null;
+      instagramUrl: string | null;
+      auditionNotes: string | null;
+      status: Database["public"]["Enums"]["casting_status"];
+    },
+  ): Promise<CastingActorDto>;
+  updateCastingActor(
+    productionId: string,
+    castingActorId: string,
+    values: {
+      name: string;
+      age: number | null;
+      characterRole: string | null;
+      languages: string[];
+      email: string | null;
+      phone: string | null;
+      instagramUrl: string | null;
+      auditionNotes: string | null;
+      status: Database["public"]["Enums"]["casting_status"];
+    },
+  ): Promise<CastingActorDto | null>;
+  uploadCastingPhoto(
+    productionId: string,
+    castingActorId: string,
+    bytes: Uint8Array,
+    mimeType: "image/jpeg" | "image/png" | "image/webp",
+  ): Promise<CastingActorDto>;
+  deleteCastingActor(
+    productionId: string,
+    castingActorId: string,
+  ): Promise<string | null>;
+  listScenes(
+    productionId: string,
+    options: SceneListOptions,
+  ): Promise<{ rows: SceneDto[]; total: number }>;
+  findScene(
+    productionId: string,
+    sceneId: string,
+  ): Promise<SceneDto | null>;
+  createScene(
+    productionId: string,
+    values: {
+      sceneNumber: string;
+      slugline: string;
+      location: string | null;
+      scriptNotes: string | null;
+      sortOrder: number;
+    },
+  ): Promise<SceneDto>;
+  updateScene(
+    productionId: string,
+    sceneId: string,
+    values: {
+      sceneNumber: string;
+      slugline: string;
+      location: string | null;
+      scriptNotes: string | null;
+      sortOrder: number;
+    },
+  ): Promise<SceneDto | null>;
+  deleteScene(
+    productionId: string,
+    sceneId: string,
+  ): Promise<string | null>;
+  listCallSheets(
+    productionId: string,
+    options: CallSheetListOptions,
+  ): Promise<{ rows: CallSheetDto[]; total: number }>;
+  findCallSheet(
+    productionId: string,
+    callSheetId: string,
+  ): Promise<CallSheetDto | null>;
+  createCallSheet(
+    productionId: string,
+    values: {
+      status: Database["public"]["Enums"]["call_sheet_status"];
+      dayLabel: string;
+      shootingDate: string;
+      crewCall: string;
+      firstShot: string | null;
+      estimatedWrap: string | null;
+      basecampLocation: string | null;
+      weather: string | null;
+      sunset: string | null;
+      nearestHospital: string | null;
+      firstAdNotes: string | null;
+      scenes: Array<{
+        sceneId: string;
+        description: string | null;
+        scheduledTime: string | null;
+        castRequirements: string[];
+        crewRequirements: string[];
+        completionStatus: Database["public"]["Enums"]["call_sheet_completion_status"];
+        position: number;
+      }>;
+      crew: Array<{
+        crewMemberId: string;
+        callTime: string;
+        hairMakeupWardrobeTime: string | null;
+        onSetTime: string | null;
+        confirmationStatus: Database["public"]["Enums"]["call_sheet_confirmation_status"];
+      }>;
+      cast: Array<{
+        castingActorId: string;
+        callTime: string;
+        hairMakeupWardrobeTime: string | null;
+        onSetTime: string | null;
+        confirmationStatus: Database["public"]["Enums"]["call_sheet_confirmation_status"];
+      }>;
+    },
+  ): Promise<CallSheetDto>;
+  updateCallSheet(
+    productionId: string,
+    callSheetId: string,
+    values: {
+      status: Database["public"]["Enums"]["call_sheet_status"];
+      dayLabel: string;
+      shootingDate: string;
+      crewCall: string;
+      firstShot: string | null;
+      estimatedWrap: string | null;
+      basecampLocation: string | null;
+      weather: string | null;
+      sunset: string | null;
+      nearestHospital: string | null;
+      firstAdNotes: string | null;
+      scenes: Array<{
+        sceneId: string;
+        description: string | null;
+        scheduledTime: string | null;
+        castRequirements: string[];
+        crewRequirements: string[];
+        completionStatus: Database["public"]["Enums"]["call_sheet_completion_status"];
+        position: number;
+      }>;
+      crew: Array<{
+        crewMemberId: string;
+        callTime: string;
+        hairMakeupWardrobeTime: string | null;
+        onSetTime: string | null;
+        confirmationStatus: Database["public"]["Enums"]["call_sheet_confirmation_status"];
+      }>;
+      cast: Array<{
+        castingActorId: string;
+        callTime: string;
+        hairMakeupWardrobeTime: string | null;
+        onSetTime: string | null;
+        confirmationStatus: Database["public"]["Enums"]["call_sheet_confirmation_status"];
+      }>;
+    },
+  ): Promise<CallSheetDto | null>;
+  duplicateCallSheet(
+    productionId: string,
+    sourceCallSheetId: string,
+    values: { dayLabel?: string; shootingDate?: string },
+  ): Promise<CallSheetDto | null>;
+  deleteCallSheet(
+    productionId: string,
+    callSheetId: string,
+  ): Promise<string | null>;
+}
+
+export class ProductionManagementService {
+  private readonly repository: ProductionManagementRepositoryContract;
+
+  constructor(
+    private readonly supabase: SupabaseClient<Database>,
+    private readonly userId: string,
+    repository?: ProductionManagementRepositoryContract,
+  ) {
+    this.repository = repository ?? new ProductionManagementRepository(supabase);
+  }
+
+  async listCrewMembers(
+    productionId: string,
+    input: CrewMemberListQueryInput,
+  ): Promise<PaginatedResponse<CrewMemberDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "crew.read",
+    );
+    return this.withDatabaseError("Crew members could not be loaded.", async () => {
+      const { rows, total } = await this.repository.listCrewMembers(
+        productionId,
+        {
+          page: input.page,
+          pageSize: input.pageSize,
+          ...(input.department ? { department: input.department } : {}),
+          ...(input.availability
+            ? { availability: input.availability }
+            : {}),
+          ...(input.search ? { search: input.search } : {}),
+          ...(input.sort ? { sort: input.sort } : {}),
+        },
+      );
+      return { items: rows, pageInfo: pageInfo(input.page, input.pageSize, total) };
+    });
+  }
+
+  async getMyCrewMember(productionId: string): Promise<CrewMemberDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "crew.self.read",
+    );
+    return this.withDatabaseError(
+      "Crew profile could not be loaded.",
+      async () => {
+        const { data: membership, error } = await this.supabase
+          .from("production_members")
+          .select("id")
+          .eq("production_id", productionId)
+          .eq("user_id", this.userId)
+          .maybeSingle();
+
+        assertDatabaseSuccess(error);
+        if (!membership) {
+          throw notFound("Crew profile was not found.");
+        }
+
+        const crewMember =
+          await this.repository.findCrewMemberByProductionMemberId(
+            productionId,
+            membership.id,
+          );
+        if (!crewMember) {
+          throw notFound("Crew profile was not found.");
+        }
+        return crewMember;
+      },
+    );
+  }
+
+  async getCrewMember(
+    productionId: string,
+    crewMemberId: string,
+  ): Promise<CrewMemberDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "crew.read",
+    );
+    return this.withDatabaseError("Crew member could not be loaded.", async () => {
+      const crewMember = await this.repository.findCrewMember(
+        productionId,
+        crewMemberId,
+      );
+      if (!crewMember) {
+        throw notFound("Crew member was not found.");
+      }
+      return crewMember;
+    });
+  }
+
+  async createCrewMember(
+    productionId: string,
+    input: CrewMemberCreateInput,
+  ): Promise<CrewMemberDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "crew.manage",
+    );
+    return this.withDatabaseError(
+      "Crew member could not be created.",
+      async () =>
+        this.repository.createCrewMember(productionId, {
+          productionMemberId: input.productionMemberId ?? null,
+          name: input.name,
+          title: input.title,
+          department: input.department,
+          email: input.email ?? null,
+          phone: input.phone ?? null,
+          dayRate: input.dayRate ?? null,
+          projectRate: input.projectRate ?? null,
+          availability: input.availability,
+          notes: input.notes ?? null,
+        }),
+      "A crew member with conflicting unique values already exists.",
+    );
+  }
+
+  async updateCrewMember(
+    productionId: string,
+    crewMemberId: string,
+    input: CrewMemberUpdateInput,
+  ): Promise<CrewMemberDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "crew.manage",
+    );
+    return this.withDatabaseError(
+      "Crew member could not be updated.",
+      async () => {
+        const current = await this.repository.findCrewMember(
+          productionId,
+          crewMemberId,
+        );
+        if (!current) {
+          throw notFound("Crew member was not found.");
+        }
+        const updated = await this.repository.updateCrewMember(
+          productionId,
+          crewMemberId,
+          {
+            productionMemberId:
+              input.productionMemberId === undefined
+                ? current.productionMemberId
+                : input.productionMemberId,
+            name: input.name ?? current.name,
+            title: input.title ?? current.title,
+            department: input.department ?? current.department,
+            email: input.email === undefined ? current.email : input.email,
+            phone: input.phone === undefined ? current.phone : input.phone,
+            dayRate: input.dayRate === undefined ? current.dayRate : input.dayRate,
+            projectRate:
+              input.projectRate === undefined
+                ? current.projectRate
+                : input.projectRate,
+            availability: input.availability ?? current.availability,
+            notes: input.notes === undefined ? current.notes : input.notes,
+          },
+        );
+        if (!updated) {
+          throw notFound("Crew member was not found.");
+        }
+        return updated;
+      },
+      "A crew member with conflicting unique values already exists.",
+    );
+  }
+
+  async updateCrewAvailability(
+    productionId: string,
+    crewMemberId: string,
+    input: CrewAvailabilityUpdateInput,
+  ): Promise<CrewMemberDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "crew.availability.manage",
+    );
+    return this.withDatabaseError(
+      "Crew availability could not be updated.",
+      async () => {
+        const updated = await this.repository.updateCrewAvailability(
+          productionId,
+          crewMemberId,
+          input.availability,
+        );
+        if (!updated) {
+          throw notFound("Crew member was not found.");
+        }
+        return updated;
+      },
+    );
+  }
+
+  async removeCrewMember(
+    productionId: string,
+    crewMemberId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "crew.manage",
+    );
+    return this.withDatabaseError(
+      "Crew member could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteCrewMember(
+          productionId,
+          crewMemberId,
+        );
+        if (!id) {
+          throw notFound("Crew member was not found.");
+        }
+        return { id };
+      },
+    );
+  }
+
+  async listTaskCategories(
+    productionId: string,
+    input: TaskCategoryListQueryInput,
+  ): Promise<PaginatedResponse<TaskCategoryDto>> {
+    await requireProductionCapabilityAny(
+      this.supabase,
+      this.userId,
+      productionId,
+      ["tasks.read", "tasks.assigned.read"],
+    );
+    return this.withDatabaseError(
+      "Task categories could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listTaskCategories(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.search ? { search: input.search } : {}),
+            ...(input.sort ? { sort: input.sort } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  async getTaskCategory(
+    productionId: string,
+    taskCategoryId: string,
+  ): Promise<TaskCategoryDto> {
+    await requireProductionCapabilityAny(
+      this.supabase,
+      this.userId,
+      productionId,
+      ["tasks.read", "tasks.assigned.read"],
+    );
+    return this.withDatabaseError(
+      "Task category could not be loaded.",
+      async () => {
+        const category = await this.repository.findTaskCategory(
+          productionId,
+          taskCategoryId,
+        );
+        if (!category) {
+          throw notFound("Task category was not found.");
+        }
+        return category;
+      },
+    );
+  }
+
+  async createTaskCategory(
+    productionId: string,
+    input: TaskCategoryCreateInput,
+  ): Promise<TaskCategoryDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "tasks.manage",
+    );
+    return this.withDatabaseError(
+      "Task category could not be created.",
+      async () =>
+        this.repository.createTaskCategory(productionId, {
+          name: input.name,
+          ...(input.sortOrder === undefined
+            ? {}
+            : { sortOrder: input.sortOrder }),
+        }),
+      "A task category with this name already exists.",
+    );
+  }
+
+  async updateTaskCategory(
+    productionId: string,
+    taskCategoryId: string,
+    input: TaskCategoryUpdateInput,
+  ): Promise<TaskCategoryDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "tasks.manage",
+    );
+    return this.withDatabaseError(
+      "Task category could not be updated.",
+      async () => {
+        const current = await this.repository.findTaskCategory(
+          productionId,
+          taskCategoryId,
+        );
+        if (!current) {
+          throw notFound("Task category was not found.");
+        }
+        const updated = await this.repository.updateTaskCategory(
+          productionId,
+          taskCategoryId,
+          {
+            name: input.name ?? current.name,
+            sortOrder: input.sortOrder ?? current.sortOrder,
+          },
+        );
+        if (!updated) {
+          throw notFound("Task category was not found.");
+        }
+        return updated;
+      },
+      "A task category with this name already exists.",
+    );
+  }
+
+  async removeTaskCategory(
+    productionId: string,
+    taskCategoryId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "tasks.manage",
+    );
+    return this.withDatabaseError(
+      "Task category could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteTaskCategory(
+          productionId,
+          taskCategoryId,
+        );
+        if (!id) {
+          throw notFound("Task category was not found.");
+        }
+        return { id };
+      },
+    );
+  }
+
+  async listTasks(
+    productionId: string,
+    input: TaskListQueryInput,
+  ): Promise<PaginatedResponse<TaskDto>> {
+    await requireProductionCapabilityAny(
+      this.supabase,
+      this.userId,
+      productionId,
+      ["tasks.read", "tasks.assigned.read"],
+    );
+    return this.withDatabaseError("Tasks could not be loaded.", async () => {
+      const { rows, total } = await this.repository.listTasks(
+        productionId,
+        {
+          page: input.page,
+          pageSize: input.pageSize,
+          ...(input.categoryId ? { categoryId: input.categoryId } : {}),
+          ...(input.status ? { status: input.status } : {}),
+          ...(input.assigneeCrewMemberId
+            ? { assigneeCrewMemberId: input.assigneeCrewMemberId }
+            : {}),
+          ...(input.dueFrom ? { dueFrom: input.dueFrom } : {}),
+          ...(input.dueTo ? { dueTo: input.dueTo } : {}),
+          ...(input.search ? { search: input.search } : {}),
+          ...(input.sort ? { sort: input.sort } : {}),
+        },
+      );
+      return { items: rows, pageInfo: pageInfo(input.page, input.pageSize, total) };
+    });
+  }
+
+  async getTask(productionId: string, taskId: string): Promise<TaskDto> {
+    await requireProductionCapabilityAny(
+      this.supabase,
+      this.userId,
+      productionId,
+      ["tasks.read", "tasks.assigned.read"],
+    );
+    return this.withDatabaseError("Task could not be loaded.", async () => {
+      const task = await this.repository.findTask(productionId, taskId);
+      if (!task) {
+        throw notFound("Task was not found.");
+      }
+      return task;
+    });
+  }
+
+  async createTask(
+    productionId: string,
+    input: TaskCreateInput,
+  ): Promise<TaskDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "tasks.manage",
+    );
+    return this.withDatabaseError(
+      "Task could not be created.",
+      async () =>
+        this.repository.createTask(productionId, {
+          categoryId: input.categoryId,
+          title: input.title,
+          description: input.description ?? null,
+          status: input.status,
+          dueDate: input.dueDate ?? null,
+          assigneeCrewMemberIds: input.assigneeCrewMemberIds ?? [],
+          steps: input.steps ?? [],
+        }),
+    );
+  }
+
+  async updateTask(
+    productionId: string,
+    taskId: string,
+    input: TaskUpdateInput,
+  ): Promise<TaskDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "tasks.manage",
+    );
+    return this.withDatabaseError(
+      "Task could not be updated.",
+      async () => {
+        const current = await this.repository.findTask(productionId, taskId);
+        if (!current) {
+          throw notFound("Task was not found.");
+        }
+        const updated = await this.repository.updateTask(
+          productionId,
+          taskId,
+          {
+            categoryId: input.categoryId ?? current.categoryId,
+            title: input.title ?? current.title,
+            description:
+              input.description === undefined
+                ? current.description
+                : input.description,
+            status: input.status ?? current.status,
+            dueDate: input.dueDate === undefined ? current.dueDate : input.dueDate,
+            assigneeCrewMemberIds:
+              input.assigneeCrewMemberIds === undefined
+                ? current.assignees.map((assignee) => assignee.crewMemberId)
+                : input.assigneeCrewMemberIds,
+            steps:
+              input.steps === undefined
+                ? current.steps.map((step) => ({
+                    label: step.label,
+                    completed: step.completed,
+                    position: step.position,
+                  }))
+                : input.steps,
+          },
+        );
+        if (!updated) {
+          throw notFound("Task was not found.");
+        }
+        return updated;
+      },
+    );
+  }
+
+  async removeTask(
+    productionId: string,
+    taskId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "tasks.manage",
+    );
+    return this.withDatabaseError("Task could not be deleted.", async () => {
+      const id = await this.repository.deleteTask(productionId, taskId);
+      if (!id) {
+        throw notFound("Task was not found.");
+      }
+      return { id };
+    });
+  }
+
+  async listCastingActors(
+    productionId: string,
+    input: CastingActorListQueryInput,
+  ): Promise<PaginatedResponse<CastingActorDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "casting.read",
+    );
+    return this.withDatabaseError(
+      "Casting profiles could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listCastingActors(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.status ? { status: input.status } : {}),
+            ...(input.search ? { search: input.search } : {}),
+            ...(input.sort ? { sort: input.sort } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  async getCastingActor(
+    productionId: string,
+    castingActorId: string,
+  ): Promise<CastingActorDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "casting.read",
+    );
+    return this.withDatabaseError(
+      "Casting profile could not be loaded.",
+      async () => {
+        const actor = await this.repository.findCastingActor(
+          productionId,
+          castingActorId,
+        );
+        if (!actor) {
+          throw notFound("Casting profile was not found.");
+        }
+        return actor;
+      },
+    );
+  }
+
+  async createCastingActor(
+    productionId: string,
+    input: CastingActorCreateInput,
+  ): Promise<CastingActorDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "casting.manage",
+    );
+    return this.withDatabaseError(
+      "Casting profile could not be created.",
+      async () =>
+        this.repository.createCastingActor(productionId, {
+          name: input.name,
+          age: input.age ?? null,
+          characterRole: input.characterRole ?? null,
+          languages: input.languages ?? [],
+          email: input.email ?? null,
+          phone: input.phone ?? null,
+          instagramUrl: input.instagramUrl ?? null,
+          auditionNotes: input.auditionNotes ?? null,
+          status: input.status,
+        }),
+    );
+  }
+
+  async updateCastingActor(
+    productionId: string,
+    castingActorId: string,
+    input: CastingActorUpdateInput,
+  ): Promise<CastingActorDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "casting.manage",
+    );
+    return this.withDatabaseError(
+      "Casting profile could not be updated.",
+      async () => {
+        const current = await this.repository.findCastingActor(
+          productionId,
+          castingActorId,
+        );
+        if (!current) {
+          throw notFound("Casting profile was not found.");
+        }
+        const updated = await this.repository.updateCastingActor(
+          productionId,
+          castingActorId,
+          {
+            name: input.name ?? current.name,
+            age: input.age === undefined ? current.age : input.age,
+            characterRole:
+              input.characterRole === undefined
+                ? current.characterRole
+                : input.characterRole,
+            languages: input.languages ?? current.languages,
+            email: input.email === undefined ? current.email : input.email,
+            phone: input.phone === undefined ? current.phone : input.phone,
+            instagramUrl:
+              input.instagramUrl === undefined
+                ? current.instagramUrl
+                : input.instagramUrl,
+            auditionNotes:
+              input.auditionNotes === undefined
+                ? current.auditionNotes
+                : input.auditionNotes,
+            status: input.status ?? current.status,
+          },
+        );
+        if (!updated) {
+          throw notFound("Casting profile was not found.");
+        }
+        return updated;
+      },
+    );
+  }
+
+  async uploadCastingPhoto(
+    productionId: string,
+    castingActorId: string,
+    file: File,
+  ): Promise<CastingActorDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "casting.manage",
+    );
+    return this.withDatabaseError(
+      "Casting photo could not be saved.",
+      async () => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        return this.repository.uploadCastingPhoto(
+          productionId,
+          castingActorId,
+          bytes,
+          file.type as "image/jpeg" | "image/png" | "image/webp",
+        );
+      },
+    );
+  }
+
+  async removeCastingActor(
+    productionId: string,
+    castingActorId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "casting.manage",
+    );
+    return this.withDatabaseError(
+      "Casting profile could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteCastingActor(
+          productionId,
+          castingActorId,
+        );
+        if (!id) {
+          throw notFound("Casting profile was not found.");
+        }
+        return { id };
+      },
+    );
+  }
+
+  async listScenes(
+    productionId: string,
+    input: SceneListQueryInput,
+  ): Promise<PaginatedResponse<SceneDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "scenes.read",
+    );
+    return this.withDatabaseError("Scenes could not be loaded.", async () => {
+      const { rows, total } = await this.repository.listScenes(
+        productionId,
+        {
+          page: input.page,
+          pageSize: input.pageSize,
+          ...(input.search ? { search: input.search } : {}),
+          ...(input.sort ? { sort: input.sort } : {}),
+        },
+      );
+      return { items: rows, pageInfo: pageInfo(input.page, input.pageSize, total) };
+    });
+  }
+
+  async getScene(
+    productionId: string,
+    sceneId: string,
+  ): Promise<SceneDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "scenes.read",
+    );
+    return this.withDatabaseError("Scene could not be loaded.", async () => {
+      const scene = await this.repository.findScene(productionId, sceneId);
+      if (!scene) {
+        throw notFound("Scene was not found.");
+      }
+      return scene;
+    });
+  }
+
+  async createScene(
+    productionId: string,
+    input: SceneCreateInput,
+  ): Promise<SceneDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "scenes.manage",
+    );
+    return this.withDatabaseError(
+      "Scene could not be created.",
+      async () =>
+        this.repository.createScene(productionId, {
+          sceneNumber: input.sceneNumber,
+          slugline: input.slugline,
+          location: input.location ?? null,
+          scriptNotes: input.scriptNotes ?? null,
+          sortOrder: input.sortOrder ?? 0,
+        }),
+      "A scene with this scene number already exists.",
+    );
+  }
+
+  async updateScene(
+    productionId: string,
+    sceneId: string,
+    input: SceneUpdateInput,
+  ): Promise<SceneDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "scenes.manage",
+    );
+    return this.withDatabaseError(
+      "Scene could not be updated.",
+      async () => {
+        const current = await this.repository.findScene(productionId, sceneId);
+        if (!current) {
+          throw notFound("Scene was not found.");
+        }
+        const updated = await this.repository.updateScene(
+          productionId,
+          sceneId,
+          {
+            sceneNumber: input.sceneNumber ?? current.sceneNumber,
+            slugline: input.slugline ?? current.slugline,
+            location: input.location === undefined ? current.location : input.location,
+            scriptNotes:
+              input.scriptNotes === undefined
+                ? current.scriptNotes
+                : input.scriptNotes,
+            sortOrder: input.sortOrder ?? current.sortOrder,
+          },
+        );
+        if (!updated) {
+          throw notFound("Scene was not found.");
+        }
+        return updated;
+      },
+      "A scene with this scene number already exists.",
+    );
+  }
+
+  async removeScene(
+    productionId: string,
+    sceneId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "scenes.manage",
+    );
+    return this.withDatabaseError("Scene could not be deleted.", async () => {
+      const id = await this.repository.deleteScene(productionId, sceneId);
+      if (!id) {
+        throw notFound("Scene was not found.");
+      }
+      return { id };
+    });
+  }
+
+  async listCallSheets(
+    productionId: string,
+    input: CallSheetListQueryInput,
+  ): Promise<PaginatedResponse<CallSheetDto>> {
+    await requireProductionCapabilityAny(
+      this.supabase,
+      this.userId,
+      productionId,
+      ["schedules.read", "schedules.assigned.read"],
+    );
+    return this.withDatabaseError(
+      "Call sheets could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listCallSheets(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.status ? { status: input.status } : {}),
+            ...(input.shootingDate ? { shootingDate: input.shootingDate } : {}),
+            ...(input.sort ? { sort: input.sort } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  async getCallSheet(
+    productionId: string,
+    callSheetId: string,
+  ): Promise<CallSheetDto> {
+    await requireProductionCapabilityAny(
+      this.supabase,
+      this.userId,
+      productionId,
+      ["schedules.read", "schedules.assigned.read"],
+    );
+    return this.withDatabaseError(
+      "Call sheet could not be loaded.",
+      async () => {
+        const callSheet = await this.repository.findCallSheet(
+          productionId,
+          callSheetId,
+        );
+        if (!callSheet) {
+          throw notFound("Call sheet was not found.");
+        }
+        return callSheet;
+      },
+    );
+  }
+
+  async createCallSheet(
+    productionId: string,
+    input: CallSheetCreateInput,
+  ): Promise<CallSheetDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "schedules.manage",
+    );
+    return this.withDatabaseError(
+      "Call sheet could not be created.",
+      async () =>
+        this.repository.createCallSheet(productionId, {
+          status: input.status,
+          dayLabel: input.dayLabel,
+          shootingDate: input.shootingDate,
+          crewCall: input.crewCall,
+          firstShot: input.firstShot ?? null,
+          estimatedWrap: input.estimatedWrap ?? null,
+          basecampLocation: input.basecampLocation ?? null,
+          weather: input.weather ?? null,
+          sunset: input.sunset ?? null,
+          nearestHospital: input.nearestHospital ?? null,
+          firstAdNotes: input.firstAdNotes ?? null,
+          scenes: (input.scenes ?? []).map((scene) => ({
+            sceneId: scene.sceneId,
+            description: scene.description ?? null,
+            scheduledTime: scene.scheduledTime ?? null,
+            castRequirements: scene.castRequirements ?? [],
+            crewRequirements: scene.crewRequirements ?? [],
+            completionStatus: scene.completionStatus ?? "NOT_STARTED",
+            position: scene.position,
+          })),
+          crew: (input.crew ?? []).map((entry) => ({
+            crewMemberId: entry.crewMemberId,
+            callTime: entry.callTime,
+            hairMakeupWardrobeTime: entry.hairMakeupWardrobeTime ?? null,
+            onSetTime: entry.onSetTime ?? null,
+            confirmationStatus: entry.confirmationStatus ?? "PENDING",
+          })),
+          cast: (input.cast ?? []).map((entry) => ({
+            castingActorId: entry.castingActorId,
+            callTime: entry.callTime,
+            hairMakeupWardrobeTime: entry.hairMakeupWardrobeTime ?? null,
+            onSetTime: entry.onSetTime ?? null,
+            confirmationStatus: entry.confirmationStatus ?? "PENDING",
+          })),
+        }),
+      "A call sheet with this day label already exists.",
+    );
+  }
+
+  async updateCallSheet(
+    productionId: string,
+    callSheetId: string,
+    input: CallSheetUpdateInput,
+  ): Promise<CallSheetDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "schedules.manage",
+    );
+    return this.withDatabaseError(
+      "Call sheet could not be updated.",
+      async () => {
+        const current = await this.repository.findCallSheet(
+          productionId,
+          callSheetId,
+        );
+        if (!current) {
+          throw notFound("Call sheet was not found.");
+        }
+        const updated = await this.repository.updateCallSheet(
+          productionId,
+          callSheetId,
+          {
+            status: input.status ?? current.status,
+            dayLabel: input.dayLabel ?? current.dayLabel,
+            shootingDate: input.shootingDate ?? current.shootingDate,
+            crewCall: input.crewCall ?? current.crewCall,
+            firstShot:
+              input.firstShot === undefined ? current.firstShot : input.firstShot,
+            estimatedWrap:
+              input.estimatedWrap === undefined
+                ? current.estimatedWrap
+                : input.estimatedWrap,
+            basecampLocation:
+              input.basecampLocation === undefined
+                ? current.basecampLocation
+                : input.basecampLocation,
+            weather:
+              input.weather === undefined ? current.weather : input.weather,
+            sunset: input.sunset === undefined ? current.sunset : input.sunset,
+            nearestHospital:
+              input.nearestHospital === undefined
+                ? current.nearestHospital
+                : input.nearestHospital,
+            firstAdNotes:
+              input.firstAdNotes === undefined
+                ? current.firstAdNotes
+                : input.firstAdNotes,
+            scenes:
+              input.scenes === undefined
+                ? current.scenes.map((scene) => ({
+                    sceneId: scene.sceneId,
+                    description: scene.description,
+                    scheduledTime: scene.scheduledTime,
+                    castRequirements: scene.castRequirements,
+                    crewRequirements: scene.crewRequirements,
+                    completionStatus: scene.completionStatus,
+                    position: scene.position,
+                  }))
+                : input.scenes.map((scene) => ({
+                    sceneId: scene.sceneId,
+                    description: scene.description ?? null,
+                    scheduledTime: scene.scheduledTime ?? null,
+                    castRequirements: scene.castRequirements,
+                    crewRequirements: scene.crewRequirements,
+                    completionStatus: scene.completionStatus,
+                    position: scene.position,
+                  })),
+            crew:
+              input.crew === undefined
+                ? current.crew.map((entry) => ({
+                    crewMemberId: entry.crewMemberId,
+                    callTime: entry.callTime,
+                    hairMakeupWardrobeTime: entry.hairMakeupWardrobeTime,
+                    onSetTime: entry.onSetTime,
+                    confirmationStatus: entry.confirmationStatus,
+                  }))
+                : input.crew.map((entry) => ({
+                    crewMemberId: entry.crewMemberId,
+                    callTime: entry.callTime,
+                    hairMakeupWardrobeTime:
+                      entry.hairMakeupWardrobeTime ?? null,
+                    onSetTime: entry.onSetTime ?? null,
+                    confirmationStatus: entry.confirmationStatus,
+                  })),
+            cast:
+              input.cast === undefined
+                ? current.cast.map((entry) => ({
+                    castingActorId: entry.castingActorId,
+                    callTime: entry.callTime,
+                    hairMakeupWardrobeTime: entry.hairMakeupWardrobeTime,
+                    onSetTime: entry.onSetTime,
+                    confirmationStatus: entry.confirmationStatus,
+                  }))
+                : input.cast.map((entry) => ({
+                    castingActorId: entry.castingActorId,
+                    callTime: entry.callTime,
+                    hairMakeupWardrobeTime:
+                      entry.hairMakeupWardrobeTime ?? null,
+                    onSetTime: entry.onSetTime ?? null,
+                    confirmationStatus: entry.confirmationStatus,
+                  })),
+          },
+        );
+        if (!updated) {
+          throw notFound("Call sheet was not found.");
+        }
+        return updated;
+      },
+      "A call sheet with this day label already exists.",
+    );
+  }
+
+  async duplicateCallSheet(
+    productionId: string,
+    callSheetId: string,
+    input: CallSheetDuplicateInput,
+  ): Promise<CallSheetDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "schedules.manage",
+    );
+    return this.withDatabaseError(
+      "Call sheet could not be duplicated.",
+      async () => {
+        const duplicate = await this.repository.duplicateCallSheet(
+          productionId,
+          callSheetId,
+          {
+            ...(input.dayLabel === undefined
+              ? {}
+              : { dayLabel: input.dayLabel }),
+            ...(input.shootingDate === undefined
+              ? {}
+              : { shootingDate: input.shootingDate }),
+          },
+        );
+        if (!duplicate) {
+          throw notFound("Call sheet was not found.");
+        }
+        return duplicate;
+      },
+      "A call sheet with the duplicate day label already exists.",
+    );
+  }
+
+  async removeCallSheet(
+    productionId: string,
+    callSheetId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "schedules.manage",
+    );
+    return this.withDatabaseError(
+      "Call sheet could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteCallSheet(
+          productionId,
+          callSheetId,
+        );
+        if (!id) {
+          throw notFound("Call sheet was not found.");
+        }
+        return { id };
+      },
+    );
+  }
+
+  private async withDatabaseError<T>(
+    fallbackMessage: string,
+    operation: () => Promise<T>,
+    conflictMessage?: string,
+  ): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw mapDatabaseError(error, {
+        fallbackMessage,
+        ...(conflictMessage ? { conflictMessage } : {}),
+      });
+    }
+  }
+}

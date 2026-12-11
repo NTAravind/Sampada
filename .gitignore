@@ -1,7 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
+node_modules
 /.pnp
 .pnp.*
 .yarn/*
@@ -10,11 +10,17 @@
 !.yarn/releases
 !.yarn/versions
 
+# monorepo and mobile outputs
+.turbo
+/apps/mobile/.expo
+/apps/mobile/dist
+
 # testing
-/coverage
+coverage
 
 # next.js
 /.next/
+/apps/web/.next/
 /out/
 
 # production
@@ -32,6 +38,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel

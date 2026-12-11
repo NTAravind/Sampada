@@ -1,0 +1,48 @@
+{
+  "name": "@sampada/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "dev": "expo start",
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "build": "expo export --platform web",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "7.0.13",
+    "@sampada/api-client": "workspace:*",
+    "@sampada/design-tokens": "workspace:*",
+    "@sampada/types": "workspace:*",
+    "@sampada/validators": "workspace:*",
+    "@supabase/supabase-js": "2.120.0",
+    "@tanstack/react-query": "5.108.7",
+    "expo": "58.1.2",
+    "expo-constants": "58.0.16",
+    "expo-linking": "58.0.17",
+    "expo-router": "58.0.35",
+    "expo-secure-store": "58.0.4",
+    "expo-status-bar": "58.0.6",
+    "react": "19.3.1",
+    "react-hook-form": "7.93.0",
+    "react-native": "0.89.0",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-screens": "4.31.0",
+    "react-native-web": "0.21.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@expo/metro-config": "58.0.26",
+    "@sampada/config": "workspace:*",
+    "@types/react": "19.3.3",
+    "eslint": "9.39.2",
+    "eslint-config-expo": "58.0.4",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

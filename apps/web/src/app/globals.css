@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@sampada/design-tokens/tokens.css";
+
+:root {
+  --background: var(--sampada-black);
+  --foreground: var(--sampada-white);
+  --panel: var(--sampada-graphite);
+  --muted: var(--sampada-grey);
+  --border: var(--sampada-border);
+  --border-strong: var(--sampada-border-strong);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --font-sans: var(--font-manrope);
+  --radius-0: 0px;
+}
+
+* {
+  box-sizing: border-box;
+  border-radius: 0 !important;
+}
+
+html {
+  background: var(--background);
+  color-scheme: dark;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-manrope), Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--sampada-white);
+  color: var(--sampada-black);
+}
+
+:focus-visible {
+  outline: 2px solid var(--sampada-white);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

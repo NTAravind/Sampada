@@ -1,0 +1,2989 @@
+openapi: 3.1.0
+info:
+  title: SAMPADA Portal API
+  version: 1.1.0
+  description: |
+    Versioned, production-isolated API for SAMPADA Portal Phase 1 and Phase 2.
+    Phase 2 adds the shared crew directory, pre-production tasks, casting,
+    scenes, and call-sheet contracts. Clients send a Supabase access token as
+    a Bearer token. The API verifies the token and resolves all production
+    membership and capability checks on the server. Client-supplied roles and
+    user identifiers are never trusted.
+servers:
+  - url: /api/v1
+    description: Same-origin API
+  - url: http://localhost:3000/api/v1
+    description: Local development API
+tags:
+  - name: System
+  - name: Identity
+  - name: Productions
+  - name: Members
+  - name: Invitations
+  - name: Crew
+  - name: Task Categories
+  - name: Tasks
+  - name: Casting
+  - name: Scenes
+  - name: Call Sheets
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Check API availability
+      security: []
+      responses:
+        "200":
+          description: API is available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthSuccess"
+  /me:
+    get:
+      tags: [Identity]
+      summary: Get the authenticated identity and memberships
+      responses:
+        "200":
+          description: Current identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /productions:
+    get:
+      tags: [Productions]
+      summary: List productions visible to the current user
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated productions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionListSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Productions]
+      summary: Create a production and owner membership
+      description: The caller becomes the production OWNER in the same database transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductionCreate"
+      responses:
+        "201":
+          description: Production created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Productions]
+      summary: Get one production
+      responses:
+        "200":
+          description: Production details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Productions]
+      summary: Update production settings
+      description: Requires the production.update capability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductionUpdate"
+      responses:
+        "200":
+          description: Production updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Productions]
+      summary: Archive and delete a production
+      description: Requires the production.delete capability. Audit records are retained.
+      responses:
+        "200":
+          description: Production deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/members:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Members]
+      summary: List production members
+      description: Requires the members.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberListSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/members/{memberId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: memberId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Members]
+      summary: Change a member role
+      description: Requires the members.manage capability. The final owner cannot be demoted or removed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberRoleUpdate"
+      responses:
+        "200":
+          description: Member role updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Members]
+      summary: Remove a production member
+      description: Requires the members.manage capability. The final owner cannot be removed.
+      responses:
+        "200":
+          description: Member removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    post:
+      tags: [Invitations]
+      summary: Invite a user to a production
+      description: Requires the invitations.manage capability. The returned token is the delivery payload until an email provider is configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationCreate"
+      responses:
+        "201":
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationCreatedSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /invitations/accept:
+    post:
+      tags: [Invitations]
+      summary: Accept a production invitation
+      description: The authenticated user's verified email must match the invitation email.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptInvitation"
+      responses:
+        "200":
+          description: Invitation accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptInvitationSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/crew:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Crew]
+      summary: List crew members
+      description: Requires the crew.read capability. Broad crew visibility is not granted to crew-member roles.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: department
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/CrewDepartment"
+        - name: availability
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/CrewAvailability"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, availability, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated crew members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrewMemberListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Crew]
+      summary: Create a crew member
+      description: Requires the crew.manage capability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrewMemberCreate"
+      responses:
+        "201":
+          description: Crew member created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrewMemberSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /productions/{productionId}/crew/me:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Crew]
+      summary: Get the authenticated member's linked crew profile
+      description: Requires the crew.self.read capability. Returns only the caller's linked crew record.
+      responses:
+        "200":
+          description: Linked crew profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrewMemberSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/crew/{crewMemberId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: crewMemberId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Crew]
+      summary: Get a crew member
+      description: Requires the crew.read capability.
+      responses:
+        "200":
+          description: Crew member details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrewMemberSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Crew]
+      summary: Update a crew member
+      description: Requires the crew.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrewMemberUpdate"
+      responses:
+        "200":
+          description: Crew member updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrewMemberSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [Crew]
+      summary: Delete a crew member
+      description: Requires the crew.manage capability. Referenced assignments are handled by the service.
+      responses:
+        "200":
+          description: Crew member deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/crew/{crewMemberId}/availability:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: crewMemberId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Crew]
+      summary: Update crew availability
+      description: Requires the crew.availability.manage capability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrewAvailabilityUpdate"
+      responses:
+        "200":
+          description: Crew availability updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrewMemberSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /productions/{productionId}/task-categories:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Task Categories]
+      summary: List task categories
+      description: Requires the tasks.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, sortOrder, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated task categories
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskCategoryListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Task Categories]
+      summary: Create a task category
+      description: Requires the tasks.manage capability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCategoryCreate"
+      responses:
+        "201":
+          description: Task category created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskCategorySuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/task-categories/{taskCategoryId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: taskCategoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Task Categories]
+      summary: Get a task category
+      description: Requires the tasks.read capability.
+      responses:
+        "200":
+          description: Task category details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskCategorySuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Task Categories]
+      summary: Update a task category
+      description: Requires the tasks.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCategoryUpdate"
+      responses:
+        "200":
+          description: Task category updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskCategorySuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Task Categories]
+      summary: Delete a task category
+      description: Requires the tasks.manage capability. Categories referenced by tasks cannot be deleted.
+      responses:
+        "200":
+          description: Task category deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/tasks:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Tasks]
+      summary: List tasks
+      description: Requires the tasks.read capability. Crew members may only receive assigned tasks.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: categoryId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+        - name: assigneeCrewMemberId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: dueFrom
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: dueTo
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [title, dueDate, status, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated tasks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Tasks]
+      summary: Create a task
+      description: Requires the tasks.manage capability. The steps array is stored as the initial ordered step list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCreate"
+      responses:
+        "201":
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/tasks/{taskId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Tasks]
+      summary: Get a task
+      description: Requires the tasks.read capability. Crew members may only read tasks assigned to them.
+      responses:
+        "200":
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Tasks]
+      summary: Update a task
+      description: Requires the tasks.manage capability. Assignees and steps are replaced when their arrays are supplied. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskUpdate"
+      responses:
+        "200":
+          description: Task updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Tasks]
+      summary: Delete a task
+      description: Requires the tasks.manage capability.
+      responses:
+        "200":
+          description: Task deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/casting:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Casting]
+      summary: List casting profiles
+      description: Requires the casting.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/CastingStatus"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, status, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated casting profiles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CastingActorListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Casting]
+      summary: Create a casting profile
+      description: Requires the casting.manage capability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CastingActorCreate"
+      responses:
+        "201":
+          description: Casting profile created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CastingActorSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/casting/{castingActorId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: castingActorId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Casting]
+      summary: Get a casting profile
+      description: Requires the casting.read capability.
+      responses:
+        "200":
+          description: Casting profile details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CastingActorSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Casting]
+      summary: Update a casting profile
+      description: Requires the casting.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CastingActorUpdate"
+      responses:
+        "200":
+          description: Casting profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CastingActorSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Casting]
+      summary: Delete a casting profile
+      description: Requires the casting.manage capability. Referenced call-sheet assignments are handled by the service.
+      responses:
+        "200":
+          description: Casting profile deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/casting/{castingActorId}/photo:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: castingActorId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Casting]
+      summary: Upload or replace a casting photo
+      description: Requires the casting.manage capability. The photo is stored privately; the storage path is never exposed by the API.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JPEG, PNG, or WebP image no larger than 5 MB.
+      responses:
+        "200":
+          description: Casting photo saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CastingActorSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /productions/{productionId}/scenes:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Scenes]
+      summary: List scenes
+      description: Requires the scenes.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [sceneNumber, sortOrder, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated scenes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SceneListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Scenes]
+      summary: Create a scene
+      description: Requires the scenes.manage capability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SceneCreate"
+      responses:
+        "201":
+          description: Scene created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SceneSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/scenes/{sceneId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: sceneId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Scenes]
+      summary: Get a scene
+      description: Requires the scenes.read capability.
+      responses:
+        "200":
+          description: Scene details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SceneSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Scenes]
+      summary: Update a scene
+      description: Requires the scenes.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SceneUpdate"
+      responses:
+        "200":
+          description: Scene updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SceneSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Scenes]
+      summary: Delete a scene
+      description: Requires the scenes.manage capability. Scenes referenced by call sheets cannot be deleted.
+      responses:
+        "200":
+          description: Scene deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/call-sheets:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Call Sheets]
+      summary: List call sheets
+      description: Requires the schedules.read capability. Crew members may only receive assigned schedules.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/CallSheetStatus"
+        - name: shootingDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [shootingDate, dayLabel, status, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated call sheets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallSheetListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Call Sheets]
+      summary: Create a call sheet
+      description: Requires the schedules.manage capability. The nested scene, crew, and cast arrays are stored as complete replacement lists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CallSheetCreate"
+      responses:
+        "201":
+          description: Call sheet created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallSheetSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/call-sheets/{callSheetId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: callSheetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Call Sheets]
+      summary: Get a call sheet
+      description: Requires the schedules.read capability. Crew members may only read assigned schedules.
+      responses:
+        "200":
+          description: Call sheet details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallSheetSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Call Sheets]
+      summary: Update a call sheet
+      description: Requires the schedules.manage capability. Supplied nested arrays replace the existing lists. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CallSheetUpdate"
+      responses:
+        "200":
+          description: Call sheet updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallSheetSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Call Sheets]
+      summary: Delete a call sheet
+      description: Requires the schedules.manage capability.
+      responses:
+        "200":
+          description: Call sheet deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/call-sheets/{callSheetId}/duplicate:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: callSheetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Call Sheets]
+      summary: Duplicate a call sheet
+      description: Requires the schedules.manage capability. The request may override the copied day label and shooting date.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CallSheetDuplicate"
+      responses:
+        "201":
+          description: Call sheet duplicated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallSheetSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Supabase access token
+  parameters:
+    ProductionId:
+      name: productionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+  responses:
+    Unauthorized:
+      description: A valid access token is required
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: The current user lacks the required production capability
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: The requested resource was not found in the caller's accessible scope
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ValidationError:
+      description: The request payload is invalid
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: The request conflicts with the current resource state
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    RateLimited:
+      description: The caller exceeded the endpoint rate limit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - UNAUTHENTICATED
+            - FORBIDDEN
+            - NOT_FOUND
+            - VALIDATION_ERROR
+            - CONFLICT
+            - RATE_LIMITED
+            - CONFIGURATION_ERROR
+            - INTERNAL_ERROR
+        message:
+          type: string
+        details: {}
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [success, error]
+      properties:
+        success:
+          const: false
+        error:
+          $ref: "#/components/schemas/ApiError"
+    HealthSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [status, version]
+          properties:
+            status:
+              const: ok
+            version:
+              type: string
+    ProductionRole:
+      type: string
+      enum:
+        - OWNER
+        - PRODUCER
+        - DIRECTOR
+        - FIRST_ASSISTANT_DIRECTOR
+        - EDITOR
+        - DOP
+        - CAMERA
+        - DIT
+        - LINE_PRODUCER
+        - CREW_MEMBER
+    ProductionStatus:
+      type: string
+      enum: [ACTIVE, ARCHIVED]
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [id, email, displayName, avatarUrl, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        avatarUrl:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Production:
+      type: object
+      additionalProperties: false
+      required:
+        [id, name, slug, logline, status, createdBy, createdAt, updatedAt, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        logline:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/ProductionStatus"
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        role:
+          $ref: "#/components/schemas/ProductionRole"
+    Member:
+      type: object
+      additionalProperties: false
+      required: [id, productionId, userId, role, profile, joinedAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        role:
+          $ref: "#/components/schemas/ProductionRole"
+        profile:
+          type: object
+          additionalProperties: false
+          required: [id, email, displayName, avatarUrl]
+          properties:
+            id:
+              type: string
+              format: uuid
+            email:
+              type: string
+              format: email
+            displayName:
+              type: string
+            avatarUrl:
+              type: [string, "null"]
+        joinedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    Invitation:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          email,
+          role,
+          status,
+          expiresAt,
+          acceptedAt,
+          createdAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          $ref: "#/components/schemas/ProductionRole"
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED, REVOKED, EXPIRED]
+        expiresAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+    ProductionCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        slug:
+          type: string
+          pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        logline:
+          type: [string, "null"]
+          maxLength: 500
+    ProductionUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        slug:
+          type: string
+          pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        logline:
+          type: [string, "null"]
+          maxLength: 500
+        status:
+          $ref: "#/components/schemas/ProductionStatus"
+    MemberRoleUpdate:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: "#/components/schemas/ProductionRole"
+    InvitationCreate:
+      type: object
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          $ref: "#/components/schemas/ProductionRole"
+    AcceptInvitation:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 32
+          maxLength: 256
+    CrewDepartment:
+      type: string
+      enum:
+        [
+          DIRECTION,
+          CAMERA,
+          LIGHTING,
+          SOUND,
+          MAKEUP,
+          COSTUME,
+          ART_DIRECTION,
+          EDITING,
+          VFX,
+          PRODUCTION,
+          MARKETING,
+        ]
+    CrewAvailability:
+      type: string
+      enum: [AVAILABLE, LIMITED, UNAVAILABLE]
+    TaskStatus:
+      type: string
+      enum: [TODO, IN_PROGRESS, BLOCKED, COMPLETED, CANCELLED]
+    CastingStatus:
+      type: string
+      enum:
+        [
+          NOT_REACHED_OUT,
+          REACHED_OUT,
+          AVAILABLE,
+          IN_CONSIDERATION,
+          SELECTED,
+          REJECTED,
+        ]
+    CallSheetStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED, COMPLETED, CANCELLED]
+    CallSheetSceneCompletionStatus:
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, COMPLETED]
+    ConfirmationStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, DECLINED]
+    CrewMember:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          productionMemberId,
+          name,
+          title,
+          department,
+          email,
+          phone,
+          dayRate,
+          projectRate,
+          currency,
+          availability,
+          notes,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        productionMemberId:
+          type: [string, "null"]
+          format: uuid
+        name:
+          type: string
+        title:
+          type: string
+        department:
+          $ref: "#/components/schemas/CrewDepartment"
+        email:
+          type: [string, "null"]
+          format: email
+        phone:
+          type: [string, "null"]
+        dayRate:
+          type: [number, "null"]
+          minimum: 0
+        projectRate:
+          type: [number, "null"]
+          minimum: 0
+        currency:
+          const: INR
+        availability:
+          $ref: "#/components/schemas/CrewAvailability"
+        notes:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CrewMemberCreate:
+      type: object
+      additionalProperties: false
+      required: [name, title, department]
+      properties:
+        productionMemberId:
+          type: [string, "null"]
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        department:
+          $ref: "#/components/schemas/CrewDepartment"
+        email:
+          type: [string, "null"]
+          format: email
+        phone:
+          type: [string, "null"]
+          minLength: 7
+          maxLength: 30
+        dayRate:
+          type: [number, "null"]
+          minimum: 0
+        projectRate:
+          type: [number, "null"]
+          minimum: 0
+        availability:
+          $ref: "#/components/schemas/CrewAvailability"
+        notes:
+          type: [string, "null"]
+          maxLength: 2000
+    CrewMemberUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        productionMemberId:
+          type: [string, "null"]
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        department:
+          $ref: "#/components/schemas/CrewDepartment"
+        email:
+          type: [string, "null"]
+          format: email
+        phone:
+          type: [string, "null"]
+          minLength: 7
+          maxLength: 30
+        dayRate:
+          type: [number, "null"]
+          minimum: 0
+        projectRate:
+          type: [number, "null"]
+          minimum: 0
+        availability:
+          $ref: "#/components/schemas/CrewAvailability"
+        notes:
+          type: [string, "null"]
+          maxLength: 2000
+    CrewAvailabilityUpdate:
+      type: object
+      additionalProperties: false
+      required: [availability]
+      properties:
+        availability:
+          $ref: "#/components/schemas/CrewAvailability"
+    TaskCategory:
+      type: object
+      additionalProperties: false
+      required:
+        [id, productionId, name, isDefault, sortOrder, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        isDefault:
+          type: boolean
+        sortOrder:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TaskCategoryCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        sortOrder:
+          type: integer
+          minimum: 0
+    TaskCategoryUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        sortOrder:
+          type: integer
+          minimum: 0
+    TaskAssignee:
+      type: object
+      additionalProperties: false
+      required: [id, crewMemberId, name, title, department]
+      properties:
+        id:
+          type: string
+          format: uuid
+        crewMemberId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        title:
+          type: string
+        department:
+          $ref: "#/components/schemas/CrewDepartment"
+    TaskStep:
+      type: object
+      additionalProperties: false
+      required: [id, label, completed, position, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        completed:
+          type: boolean
+        position:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Task:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          categoryId,
+          title,
+          description,
+          status,
+          dueDate,
+          assignees,
+          steps,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        categoryId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        dueDate:
+          type: [string, "null"]
+          format: date
+        assignees:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskAssignee"
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskStep"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TaskStepInput:
+      type: object
+      additionalProperties: false
+      required: [label, position]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        completed:
+          type: boolean
+          default: false
+        position:
+          type: integer
+          minimum: 0
+    TaskCreate:
+      type: object
+      additionalProperties: false
+      required: [categoryId, title]
+      properties:
+        categoryId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 2
+          maxLength: 200
+        description:
+          type: [string, "null"]
+          maxLength: 5000
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        dueDate:
+          type: [string, "null"]
+          format: date
+        assigneeCrewMemberIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskStepInput"
+    TaskUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        categoryId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 2
+          maxLength: 200
+        description:
+          type: [string, "null"]
+          maxLength: 5000
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        dueDate:
+          type: [string, "null"]
+          format: date
+        assigneeCrewMemberIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskStepInput"
+    CastingPhotoMetadata:
+      type: object
+      additionalProperties: false
+      required: [mimeType, sizeBytes, uploadedAt, signedUrl]
+      properties:
+        mimeType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+        uploadedAt:
+          type: string
+          format: date-time
+        signedUrl:
+          type: string
+          format: uri
+          description: Short-lived signed URL for the private casting photo.
+    CastingActor:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          name,
+          age,
+          characterRole,
+          languages,
+          email,
+          phone,
+          instagramUrl,
+          photo,
+          auditionNotes,
+          status,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        age:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 120
+        characterRole:
+          type: [string, "null"]
+        languages:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        email:
+          type: [string, "null"]
+          format: email
+        phone:
+          type: [string, "null"]
+        instagramUrl:
+          type: [string, "null"]
+          format: uri
+        photo:
+          anyOf:
+            - $ref: "#/components/schemas/CastingPhotoMetadata"
+            - type: "null"
+        auditionNotes:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/CastingStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CastingActorCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        age:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 120
+        characterRole:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 120
+        languages:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        email:
+          type: [string, "null"]
+          format: email
+        phone:
+          type: [string, "null"]
+          minLength: 7
+          maxLength: 30
+        instagramUrl:
+          type: [string, "null"]
+          format: uri
+        auditionNotes:
+          type: [string, "null"]
+          maxLength: 5000
+        status:
+          $ref: "#/components/schemas/CastingStatus"
+    CastingActorUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        age:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 120
+        characterRole:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 120
+        languages:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        email:
+          type: [string, "null"]
+          format: email
+        phone:
+          type: [string, "null"]
+          minLength: 7
+          maxLength: 30
+        instagramUrl:
+          type: [string, "null"]
+          format: uri
+        auditionNotes:
+          type: [string, "null"]
+          maxLength: 5000
+        status:
+          $ref: "#/components/schemas/CastingStatus"
+    Scene:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          sceneNumber,
+          slugline,
+          location,
+          scriptNotes,
+          sortOrder,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        sceneNumber:
+          type: string
+        slugline:
+          type: string
+        location:
+          type: [string, "null"]
+        scriptNotes:
+          type: [string, "null"]
+        sortOrder:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SceneCreate:
+      type: object
+      additionalProperties: false
+      required: [sceneNumber, slugline]
+      properties:
+        sceneNumber:
+          type: string
+          minLength: 1
+          maxLength: 40
+        slugline:
+          type: string
+          minLength: 1
+          maxLength: 500
+        location:
+          type: [string, "null"]
+          maxLength: 240
+        scriptNotes:
+          type: [string, "null"]
+          maxLength: 5000
+        sortOrder:
+          type: integer
+          minimum: 0
+    SceneUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        sceneNumber:
+          type: string
+          minLength: 1
+          maxLength: 40
+        slugline:
+          type: string
+          minLength: 1
+          maxLength: 500
+        location:
+          type: [string, "null"]
+          maxLength: 240
+        scriptNotes:
+          type: [string, "null"]
+          maxLength: 5000
+        sortOrder:
+          type: integer
+          minimum: 0
+    CallSheetScene:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          callSheetId,
+          sceneId,
+          description,
+          scheduledTime,
+          castRequirements,
+          crewRequirements,
+          completionStatus,
+          position,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        callSheetId:
+          type: string
+          format: uuid
+        sceneId:
+          type: string
+          format: uuid
+        description:
+          type: [string, "null"]
+        scheduledTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        castRequirements:
+          type: array
+          items:
+            type: string
+        crewRequirements:
+          type: array
+          items:
+            type: string
+        completionStatus:
+          $ref: "#/components/schemas/CallSheetSceneCompletionStatus"
+        position:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CallSheetCrew:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          callSheetId,
+          crewMemberId,
+          name,
+          title,
+          department,
+          callTime,
+          hairMakeupWardrobeTime,
+          onSetTime,
+          confirmationStatus,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        callSheetId:
+          type: string
+          format: uuid
+        crewMemberId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        title:
+          type: string
+        department:
+          $ref: "#/components/schemas/CrewDepartment"
+        callTime:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        hairMakeupWardrobeTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        onSetTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        confirmationStatus:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CallSheetCast:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          callSheetId,
+          castingActorId,
+          name,
+          characterRole,
+          callTime,
+          hairMakeupWardrobeTime,
+          onSetTime,
+          confirmationStatus,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        callSheetId:
+          type: string
+          format: uuid
+        castingActorId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        characterRole:
+          type: [string, "null"]
+        callTime:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        hairMakeupWardrobeTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        onSetTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        confirmationStatus:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CallSheet:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          status,
+          dayLabel,
+          shootingDate,
+          crewCall,
+          firstShot,
+          estimatedWrap,
+          basecampLocation,
+          weather,
+          sunset,
+          nearestHospital,
+          firstAdNotes,
+          scenes,
+          crew,
+          cast,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/CallSheetStatus"
+        dayLabel:
+          type: string
+        shootingDate:
+          type: string
+          format: date
+        crewCall:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        firstShot:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        estimatedWrap:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        basecampLocation:
+          type: [string, "null"]
+        weather:
+          type: [string, "null"]
+        sunset:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        nearestHospital:
+          type: [string, "null"]
+        firstAdNotes:
+          type: [string, "null"]
+        scenes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSheetScene"
+        crew:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSheetCrew"
+        cast:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSheetCast"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CallSheetSceneInput:
+      type: object
+      additionalProperties: false
+      required: [sceneId, position]
+      properties:
+        sceneId:
+          type: string
+          format: uuid
+        description:
+          type: [string, "null"]
+          maxLength: 500
+        scheduledTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        castRequirements:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+        crewRequirements:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+        completionStatus:
+          $ref: "#/components/schemas/CallSheetSceneCompletionStatus"
+        position:
+          type: integer
+          minimum: 0
+    CallSheetCrewInput:
+      type: object
+      additionalProperties: false
+      required: [crewMemberId, callTime]
+      properties:
+        crewMemberId:
+          type: string
+          format: uuid
+        callTime:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        hairMakeupWardrobeTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        onSetTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        confirmationStatus:
+          $ref: "#/components/schemas/ConfirmationStatus"
+    CallSheetCastInput:
+      type: object
+      additionalProperties: false
+      required: [castingActorId, callTime]
+      properties:
+        castingActorId:
+          type: string
+          format: uuid
+        callTime:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        hairMakeupWardrobeTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        onSetTime:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        confirmationStatus:
+          $ref: "#/components/schemas/ConfirmationStatus"
+    CallSheetCreate:
+      type: object
+      additionalProperties: false
+      required: [dayLabel, shootingDate, crewCall]
+      properties:
+        status:
+          $ref: "#/components/schemas/CallSheetStatus"
+        dayLabel:
+          type: string
+          minLength: 1
+          maxLength: 80
+        shootingDate:
+          type: string
+          format: date
+        crewCall:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        firstShot:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        estimatedWrap:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        basecampLocation:
+          type: [string, "null"]
+          minLength: 2
+          maxLength: 240
+        weather:
+          type: [string, "null"]
+          maxLength: 240
+        sunset:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        nearestHospital:
+          type: [string, "null"]
+          minLength: 2
+          maxLength: 240
+        firstAdNotes:
+          type: [string, "null"]
+          maxLength: 10000
+        scenes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSheetSceneInput"
+        crew:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSheetCrewInput"
+        cast:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSheetCastInput"
+    CallSheetUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        status:
+          $ref: "#/components/schemas/CallSheetStatus"
+        dayLabel:
+          type: string
+          minLength: 1
+          maxLength: 80
+        shootingDate:
+          type: string
+          format: date
+        crewCall:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        firstShot:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        estimatedWrap:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        basecampLocation:
+          type: [string, "null"]
+          minLength: 2
+          maxLength: 240
+        weather:
+          type: [string, "null"]
+          maxLength: 240
+        sunset:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        nearestHospital:
+          type: [string, "null"]
+          minLength: 2
+          maxLength: 240
+        firstAdNotes:
+          type: [string, "null"]
+          maxLength: 10000
+        scenes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSheetSceneInput"
+        crew:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSheetCrewInput"
+        cast:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSheetCastInput"
+    CallSheetDuplicate:
+      type: object
+      additionalProperties: false
+      properties:
+        dayLabel:
+          type: string
+          minLength: 1
+          maxLength: 80
+        shootingDate:
+          type: string
+          format: date
+    PageInfo:
+      type: object
+      additionalProperties: false
+      required: [page, pageSize, total, totalPages]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+    MeSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [user, profile, productions]
+          properties:
+            user:
+              type: object
+              additionalProperties: false
+              required: [id, email]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                email:
+                  type: string
+                  format: email
+            profile:
+              $ref: "#/components/schemas/Profile"
+            productions:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, name, slug, status, role]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  slug:
+                    type: string
+                  status:
+                    $ref: "#/components/schemas/ProductionStatus"
+                  role:
+                    $ref: "#/components/schemas/ProductionRole"
+    ProductionSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Production"
+    ProductionListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Production"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    MemberSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Member"
+    MemberListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Member"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    InvitationCreatedSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          allOf:
+            - $ref: "#/components/schemas/Invitation"
+            - type: object
+              additionalProperties: false
+              required: [token, acceptUrl]
+              properties:
+                token:
+                  type: string
+                acceptUrl:
+                  type: string
+                  format: uri
+    AcceptInvitationSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [invitationId, production]
+          properties:
+            invitationId:
+              type: string
+              format: uuid
+            production:
+              type: object
+              additionalProperties: false
+              required: [id, name, slug, status, role]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                slug:
+                  type: string
+                status:
+                  $ref: "#/components/schemas/ProductionStatus"
+                role:
+                  $ref: "#/components/schemas/ProductionRole"
+    CrewMemberSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/CrewMember"
+    CrewMemberListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/CrewMember"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    TaskCategorySuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/TaskCategory"
+    TaskCategoryListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/TaskCategory"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    TaskSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Task"
+    TaskListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Task"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    CastingActorSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/CastingActor"
+    CastingActorListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/CastingActor"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    SceneSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Scene"
+    SceneListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Scene"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    CallSheetSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/CallSheet"
+    CallSheetListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/CallSheet"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    DeleteSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [id]
+          properties:
+            id:
+              type: string
+              format: uuid

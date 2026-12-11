@@ -1,0 +1,10 @@
+node_modules
+.turbo
+.next
+dist
+coverage
+supabase/.temp
+pnpm-lock.yaml
+docs/SAMPADA_PORTAL_DEVELOPER_SPEC.md
+apps/web/src/lib/supabase/database.types.ts
+packages/api-client/src/generated/openapi.ts

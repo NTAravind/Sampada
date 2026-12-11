@@ -1,0 +1,1792 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  public: {
+    Tables: {
+      audit_logs: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          entity_id: string | null
+          entity_type: string
+          id: number
+          metadata: Json
+          production_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          entity_id?: string | null
+          entity_type: string
+          id?: never
+          metadata?: Json
+          production_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          entity_id?: string | null
+          entity_type?: string
+          id?: never
+          metadata?: Json
+          production_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      call_sheet_cast: {
+        Row: {
+          call_sheet_id: string
+          call_time: string
+          casting_actor_id: string
+          confirmation_status: Database["public"]["Enums"]["call_sheet_confirmation_status"]
+          created_at: string
+          hair_makeup_wardrobe_time: string | null
+          id: string
+          on_set_time: string | null
+          production_id: string
+          updated_at: string
+        }
+        Insert: {
+          call_sheet_id: string
+          call_time: string
+          casting_actor_id: string
+          confirmation_status?: Database["public"]["Enums"]["call_sheet_confirmation_status"]
+          created_at?: string
+          hair_makeup_wardrobe_time?: string | null
+          id?: string
+          on_set_time?: string | null
+          production_id: string
+          updated_at?: string
+        }
+        Update: {
+          call_sheet_id?: string
+          call_time?: string
+          casting_actor_id?: string
+          confirmation_status?: Database["public"]["Enums"]["call_sheet_confirmation_status"]
+          created_at?: string
+          hair_makeup_wardrobe_time?: string | null
+          id?: string
+          on_set_time?: string | null
+          production_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_sheet_cast_call_sheet_id_production_id_fkey"
+            columns: ["call_sheet_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "call_sheets"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "call_sheet_cast_casting_actor_id_production_id_fkey"
+            columns: ["casting_actor_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "casting_actors"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "call_sheet_cast_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      call_sheet_crew: {
+        Row: {
+          call_sheet_id: string
+          call_time: string
+          confirmation_status: Database["public"]["Enums"]["call_sheet_confirmation_status"]
+          created_at: string
+          crew_member_id: string
+          hair_makeup_wardrobe_time: string | null
+          id: string
+          on_set_time: string | null
+          production_id: string
+          updated_at: string
+        }
+        Insert: {
+          call_sheet_id: string
+          call_time: string
+          confirmation_status?: Database["public"]["Enums"]["call_sheet_confirmation_status"]
+          created_at?: string
+          crew_member_id: string
+          hair_makeup_wardrobe_time?: string | null
+          id?: string
+          on_set_time?: string | null
+          production_id: string
+          updated_at?: string
+        }
+        Update: {
+          call_sheet_id?: string
+          call_time?: string
+          confirmation_status?: Database["public"]["Enums"]["call_sheet_confirmation_status"]
+          created_at?: string
+          crew_member_id?: string
+          hair_makeup_wardrobe_time?: string | null
+          id?: string
+          on_set_time?: string | null
+          production_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_sheet_crew_call_sheet_id_production_id_fkey"
+            columns: ["call_sheet_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "call_sheets"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "call_sheet_crew_crew_member_id_production_id_fkey"
+            columns: ["crew_member_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "crew_members"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "call_sheet_crew_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      call_sheet_scenes: {
+        Row: {
+          call_sheet_id: string
+          cast_requirements: string[]
+          completion_status: Database["public"]["Enums"]["call_sheet_completion_status"]
+          created_at: string
+          crew_requirements: string[]
+          description: string | null
+          id: string
+          position: number
+          production_id: string
+          scene_id: string
+          scheduled_time: string | null
+          updated_at: string
+        }
+        Insert: {
+          call_sheet_id: string
+          cast_requirements?: string[]
+          completion_status?: Database["public"]["Enums"]["call_sheet_completion_status"]
+          created_at?: string
+          crew_requirements?: string[]
+          description?: string | null
+          id?: string
+          position?: number
+          production_id: string
+          scene_id: string
+          scheduled_time?: string | null
+          updated_at?: string
+        }
+        Update: {
+          call_sheet_id?: string
+          cast_requirements?: string[]
+          completion_status?: Database["public"]["Enums"]["call_sheet_completion_status"]
+          created_at?: string
+          crew_requirements?: string[]
+          description?: string | null
+          id?: string
+          position?: number
+          production_id?: string
+          scene_id?: string
+          scheduled_time?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_sheet_scenes_call_sheet_id_production_id_fkey"
+            columns: ["call_sheet_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "call_sheets"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "call_sheet_scenes_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "call_sheet_scenes_scene_id_production_id_fkey"
+            columns: ["scene_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "scenes"
+            referencedColumns: ["id", "production_id"]
+          },
+        ]
+      }
+      call_sheets: {
+        Row: {
+          basecamp_location: string | null
+          created_at: string
+          created_by: string
+          crew_call: string
+          day_label: string
+          estimated_wrap: string | null
+          first_ad_notes: string | null
+          first_shot: string | null
+          id: string
+          nearest_hospital: string | null
+          production_id: string
+          shooting_date: string
+          status: Database["public"]["Enums"]["call_sheet_status"]
+          sunset: string | null
+          updated_at: string
+          weather: string | null
+        }
+        Insert: {
+          basecamp_location?: string | null
+          created_at?: string
+          created_by: string
+          crew_call: string
+          day_label: string
+          estimated_wrap?: string | null
+          first_ad_notes?: string | null
+          first_shot?: string | null
+          id?: string
+          nearest_hospital?: string | null
+          production_id: string
+          shooting_date: string
+          status?: Database["public"]["Enums"]["call_sheet_status"]
+          sunset?: string | null
+          updated_at?: string
+          weather?: string | null
+        }
+        Update: {
+          basecamp_location?: string | null
+          created_at?: string
+          created_by?: string
+          crew_call?: string
+          day_label?: string
+          estimated_wrap?: string | null
+          first_ad_notes?: string | null
+          first_shot?: string | null
+          id?: string
+          nearest_hospital?: string | null
+          production_id?: string
+          shooting_date?: string
+          status?: Database["public"]["Enums"]["call_sheet_status"]
+          sunset?: string | null
+          updated_at?: string
+          weather?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_sheets_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      casting_actors: {
+        Row: {
+          age: number | null
+          audition_notes: string | null
+          character_role: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string
+          full_name: string
+          id: string
+          instagram_url: string | null
+          languages: string[]
+          photo_mime_type: string | null
+          photo_path: string | null
+          photo_size_bytes: number | null
+          photo_uploaded_at: string | null
+          production_id: string
+          status: Database["public"]["Enums"]["casting_status"]
+          updated_at: string
+        }
+        Insert: {
+          age?: number | null
+          audition_notes?: string | null
+          character_role?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          created_by: string
+          full_name: string
+          id?: string
+          instagram_url?: string | null
+          languages?: string[]
+          photo_mime_type?: string | null
+          photo_path?: string | null
+          photo_size_bytes?: number | null
+          photo_uploaded_at?: string | null
+          production_id: string
+          status?: Database["public"]["Enums"]["casting_status"]
+          updated_at?: string
+        }
+        Update: {
+          age?: number | null
+          audition_notes?: string | null
+          character_role?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          created_by?: string
+          full_name?: string
+          id?: string
+          instagram_url?: string | null
+          languages?: string[]
+          photo_mime_type?: string | null
+          photo_path?: string | null
+          photo_size_bytes?: number | null
+          photo_uploaded_at?: string | null
+          production_id?: string
+          status?: Database["public"]["Enums"]["casting_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "casting_actors_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crew_members: {
+        Row: {
+          availability: Database["public"]["Enums"]["crew_availability"]
+          avatar_path: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string
+          currency: string | null
+          day_rate: number | null
+          department: Database["public"]["Enums"]["crew_department"]
+          id: string
+          name: string
+          notes: string | null
+          production_id: string
+          production_member_id: string | null
+          project_rate: number | null
+          role_title: string
+          updated_at: string
+        }
+        Insert: {
+          availability?: Database["public"]["Enums"]["crew_availability"]
+          avatar_path?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          created_by: string
+          currency?: string | null
+          day_rate?: number | null
+          department: Database["public"]["Enums"]["crew_department"]
+          id?: string
+          name: string
+          notes?: string | null
+          production_id: string
+          production_member_id?: string | null
+          project_rate?: number | null
+          role_title: string
+          updated_at?: string
+        }
+        Update: {
+          availability?: Database["public"]["Enums"]["crew_availability"]
+          avatar_path?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          created_by?: string
+          currency?: string | null
+          day_rate?: number | null
+          department?: Database["public"]["Enums"]["crew_department"]
+          id?: string
+          name?: string
+          notes?: string | null
+          production_id?: string
+          production_member_id?: string | null
+          project_rate?: number | null
+          role_title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crew_members_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crew_members_production_member_id_production_id_fkey"
+            columns: ["production_member_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "production_members"
+            referencedColumns: ["id", "production_id"]
+          },
+        ]
+      }
+      invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_by: string | null
+          created_at: string
+          created_by: string
+          email: string
+          expires_at: string
+          id: string
+          production_id: string
+          revoked_at: string | null
+          role: Database["public"]["Enums"]["production_role"]
+          status: Database["public"]["Enums"]["invitation_status"]
+          token_hash: string
+          updated_at: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          created_by: string
+          email: string
+          expires_at: string
+          id?: string
+          production_id: string
+          revoked_at?: string | null
+          role: Database["public"]["Enums"]["production_role"]
+          status?: Database["public"]["Enums"]["invitation_status"]
+          token_hash: string
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          created_by?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          production_id?: string
+          revoked_at?: string | null
+          role?: Database["public"]["Enums"]["production_role"]
+          status?: Database["public"]["Enums"]["invitation_status"]
+          token_hash?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitations_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_events: {
+        Row: {
+          actor_id: string | null
+          event_type: string
+          id: string
+          occurred_at: string
+          payload: Json
+          production_id: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          event_type: string
+          id?: string
+          occurred_at?: string
+          payload?: Json
+          production_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          event_type?: string
+          id?: string
+          occurred_at?: string
+          payload?: Json
+          production_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_events_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_members: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          joined_at: string
+          production_id: string
+          role: Database["public"]["Enums"]["production_role"]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          joined_at?: string
+          production_id: string
+          role: Database["public"]["Enums"]["production_role"]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          joined_at?: string
+          production_id?: string
+          role?: Database["public"]["Enums"]["production_role"]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_members_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      productions: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          logline: string | null
+          name: string
+          slug: string
+          status: Database["public"]["Enums"]["production_status"]
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          logline?: string | null
+          name: string
+          slug: string
+          status?: Database["public"]["Enums"]["production_status"]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          logline?: string | null
+          name?: string
+          slug?: string
+          status?: Database["public"]["Enums"]["production_status"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          display_name: string
+          email: string
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name: string
+          email: string
+          id: string
+          updated_at?: string
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name?: string
+          email?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      scenes: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          location: string | null
+          production_id: string
+          scene_number: string
+          script_notes: string | null
+          slugline: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          location?: string | null
+          production_id: string
+          scene_number: string
+          script_notes?: string | null
+          slugline: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          location?: string | null
+          production_id?: string
+          scene_number?: string
+          script_notes?: string | null
+          slugline?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenes_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_assignees: {
+        Row: {
+          created_at: string
+          crew_member_id: string
+          id: string
+          production_id: string
+          task_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          crew_member_id: string
+          id?: string
+          production_id: string
+          task_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          crew_member_id?: string
+          id?: string
+          production_id?: string
+          task_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_assignees_crew_member_id_production_id_fkey"
+            columns: ["crew_member_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "crew_members"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "task_assignees_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_assignees_task_id_production_id_fkey"
+            columns: ["task_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id", "production_id"]
+          },
+        ]
+      }
+      task_categories: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          is_default: boolean
+          name: string
+          production_id: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          is_default?: boolean
+          name: string
+          production_id: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          is_default?: boolean
+          name?: string
+          production_id?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_categories_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_steps: {
+        Row: {
+          created_at: string
+          id: string
+          is_completed: boolean
+          label: string
+          position: number
+          production_id: string
+          task_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_completed?: boolean
+          label: string
+          position: number
+          production_id: string
+          task_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_completed?: boolean
+          label?: string
+          position?: number
+          production_id?: string
+          task_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_steps_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_steps_task_id_production_id_fkey"
+            columns: ["task_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id", "production_id"]
+          },
+        ]
+      }
+      tasks: {
+        Row: {
+          category_id: string
+          created_at: string
+          created_by: string
+          description: string | null
+          due_date: string | null
+          id: string
+          production_id: string
+          status: Database["public"]["Enums"]["task_status"]
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          category_id: string
+          created_at?: string
+          created_by: string
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          production_id: string
+          status?: Database["public"]["Enums"]["task_status"]
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          category_id?: string
+          created_at?: string
+          created_by?: string
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          production_id?: string
+          status?: Database["public"]["Enums"]["task_status"]
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tasks_category_id_production_id_fkey"
+            columns: ["category_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "task_categories"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "tasks_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      accept_production_invitation: {
+        Args: { raw_token: string }
+        Returns: {
+          assigned_role: Database["public"]["Enums"]["production_role"]
+          invitation_id: string
+          production_id: string
+        }[]
+      }
+      create_call_sheet: {
+        Args: {
+          call_sheet_basecamp_location?: string
+          call_sheet_cast?: Json
+          call_sheet_crew?: Json
+          call_sheet_crew_call: string
+          call_sheet_day_label: string
+          call_sheet_estimated_wrap?: string
+          call_sheet_first_ad_notes?: string
+          call_sheet_first_shot?: string
+          call_sheet_nearest_hospital?: string
+          call_sheet_scenes?: Json
+          call_sheet_shooting_date: string
+          call_sheet_status?: Database["public"]["Enums"]["call_sheet_status"]
+          call_sheet_sunset?: string
+          call_sheet_weather?: string
+          target_production_id: string
+        }
+        Returns: {
+          basecamp_location: string | null
+          created_at: string
+          created_by: string
+          crew_call: string
+          day_label: string
+          estimated_wrap: string | null
+          first_ad_notes: string | null
+          first_shot: string | null
+          id: string
+          nearest_hospital: string | null
+          production_id: string
+          shooting_date: string
+          status: Database["public"]["Enums"]["call_sheet_status"]
+          sunset: string | null
+          updated_at: string
+          weather: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "call_sheets"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_casting_actor: {
+        Args: {
+          actor_age?: number
+          actor_audition_notes?: string
+          actor_character_role?: string
+          actor_contact_email?: string
+          actor_contact_phone?: string
+          actor_full_name: string
+          actor_instagram_url?: string
+          actor_languages?: string[]
+          actor_status?: Database["public"]["Enums"]["casting_status"]
+          target_production_id: string
+        }
+        Returns: {
+          age: number | null
+          audition_notes: string | null
+          character_role: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string
+          full_name: string
+          id: string
+          instagram_url: string | null
+          languages: string[]
+          photo_mime_type: string | null
+          photo_path: string | null
+          photo_size_bytes: number | null
+          photo_uploaded_at: string | null
+          production_id: string
+          status: Database["public"]["Enums"]["casting_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "casting_actors"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_crew_member: {
+        Args: {
+          crew_availability?: Database["public"]["Enums"]["crew_availability"]
+          crew_avatar_path?: string
+          crew_contact_email?: string
+          crew_contact_phone?: string
+          crew_currency?: string
+          crew_day_rate?: number
+          crew_department: Database["public"]["Enums"]["crew_department"]
+          crew_name: string
+          crew_notes?: string
+          crew_production_member_id?: string
+          crew_project_rate?: number
+          crew_role_title: string
+          target_production_id: string
+        }
+        Returns: {
+          availability: Database["public"]["Enums"]["crew_availability"]
+          avatar_path: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string
+          currency: string | null
+          day_rate: number | null
+          department: Database["public"]["Enums"]["crew_department"]
+          id: string
+          name: string
+          notes: string | null
+          production_id: string
+          production_member_id: string | null
+          project_rate: number | null
+          role_title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "crew_members"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_production: {
+        Args: {
+          production_logline?: string
+          production_name: string
+          production_slug: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          logline: string | null
+          name: string
+          slug: string
+          status: Database["public"]["Enums"]["production_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "productions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_production_invitation: {
+        Args: {
+          invitation_email: string
+          invitation_expires_at: string
+          invitation_role: Database["public"]["Enums"]["production_role"]
+          invitation_token_hash: string
+          target_production_id: string
+        }
+        Returns: {
+          accepted_at: string | null
+          accepted_by: string | null
+          created_at: string
+          created_by: string
+          email: string
+          expires_at: string
+          id: string
+          production_id: string
+          revoked_at: string | null
+          role: Database["public"]["Enums"]["production_role"]
+          status: Database["public"]["Enums"]["invitation_status"]
+          token_hash: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "invitations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_scene: {
+        Args: {
+          scene_location?: string
+          scene_number: string
+          scene_script_notes?: string
+          scene_slugline: string
+          scene_sort_order?: number
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          location: string | null
+          production_id: string
+          scene_number: string
+          script_notes: string | null
+          slugline: string
+          sort_order: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "scenes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_task: {
+        Args: {
+          assignee_crew_ids?: string[]
+          target_production_id: string
+          task_category_id: string
+          task_description?: string
+          task_due_date?: string
+          task_status?: Database["public"]["Enums"]["task_status"]
+          task_steps?: Json
+          task_title: string
+        }
+        Returns: {
+          category_id: string
+          created_at: string
+          created_by: string
+          description: string | null
+          due_date: string | null
+          id: string
+          production_id: string
+          status: Database["public"]["Enums"]["task_status"]
+          title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "tasks"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_task_category: {
+        Args: {
+          category_name: string
+          category_sort_order?: number
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          is_default: boolean
+          name: string
+          production_id: string
+          sort_order: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "task_categories"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      delete_call_sheet: {
+        Args: { target_call_sheet_id: string; target_production_id: string }
+        Returns: string
+      }
+      delete_casting_actor: {
+        Args: { target_actor_id: string; target_production_id: string }
+        Returns: string
+      }
+      delete_casting_actor_photo: {
+        Args: { target_actor_id: string; target_production_id: string }
+        Returns: {
+          age: number | null
+          audition_notes: string | null
+          character_role: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string
+          full_name: string
+          id: string
+          instagram_url: string | null
+          languages: string[]
+          photo_mime_type: string | null
+          photo_path: string | null
+          photo_size_bytes: number | null
+          photo_uploaded_at: string | null
+          production_id: string
+          status: Database["public"]["Enums"]["casting_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "casting_actors"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      delete_crew_member: {
+        Args: { target_crew_member_id: string; target_production_id: string }
+        Returns: string
+      }
+      delete_production: {
+        Args: { target_production_id: string }
+        Returns: string
+      }
+      delete_scene: {
+        Args: { target_production_id: string; target_scene_id: string }
+        Returns: string
+      }
+      delete_task: {
+        Args: { target_production_id: string; target_task_id: string }
+        Returns: string
+      }
+      delete_task_category: {
+        Args: { target_category_id: string; target_production_id: string }
+        Returns: string
+      }
+      duplicate_call_sheet: {
+        Args: {
+          new_day_label?: string
+          new_shooting_date?: string
+          source_call_sheet_id: string
+          target_production_id: string
+        }
+        Returns: {
+          basecamp_location: string | null
+          created_at: string
+          created_by: string
+          crew_call: string
+          day_label: string
+          estimated_wrap: string | null
+          first_ad_notes: string | null
+          first_shot: string | null
+          id: string
+          nearest_hospital: string | null
+          production_id: string
+          shooting_date: string
+          status: Database["public"]["Enums"]["call_sheet_status"]
+          sunset: string | null
+          updated_at: string
+          weather: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "call_sheets"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      remove_production_member: {
+        Args: { target_member_id: string; target_production_id: string }
+        Returns: string
+      }
+      update_call_sheet: {
+        Args: {
+          new_basecamp_location: string
+          new_cast: Json
+          new_crew: Json
+          new_crew_call: string
+          new_day_label: string
+          new_estimated_wrap: string
+          new_first_ad_notes: string
+          new_first_shot: string
+          new_nearest_hospital: string
+          new_scenes: Json
+          new_shooting_date: string
+          new_status: Database["public"]["Enums"]["call_sheet_status"]
+          new_sunset: string
+          new_weather: string
+          target_call_sheet_id: string
+          target_production_id: string
+        }
+        Returns: {
+          basecamp_location: string | null
+          created_at: string
+          created_by: string
+          crew_call: string
+          day_label: string
+          estimated_wrap: string | null
+          first_ad_notes: string | null
+          first_shot: string | null
+          id: string
+          nearest_hospital: string | null
+          production_id: string
+          shooting_date: string
+          status: Database["public"]["Enums"]["call_sheet_status"]
+          sunset: string | null
+          updated_at: string
+          weather: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "call_sheets"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_casting_actor: {
+        Args: {
+          new_age: number
+          new_audition_notes: string
+          new_character_role: string
+          new_contact_email: string
+          new_contact_phone: string
+          new_full_name: string
+          new_instagram_url: string
+          new_languages: string[]
+          new_status: Database["public"]["Enums"]["casting_status"]
+          target_actor_id: string
+          target_production_id: string
+        }
+        Returns: {
+          age: number | null
+          audition_notes: string | null
+          character_role: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string
+          full_name: string
+          id: string
+          instagram_url: string | null
+          languages: string[]
+          photo_mime_type: string | null
+          photo_path: string | null
+          photo_size_bytes: number | null
+          photo_uploaded_at: string | null
+          production_id: string
+          status: Database["public"]["Enums"]["casting_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "casting_actors"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_casting_actor_photo: {
+        Args: {
+          new_photo_mime_type: string
+          new_photo_path: string
+          new_photo_size_bytes: number
+          new_photo_uploaded_at: string
+          target_actor_id: string
+          target_production_id: string
+        }
+        Returns: {
+          age: number | null
+          audition_notes: string | null
+          character_role: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string
+          full_name: string
+          id: string
+          instagram_url: string | null
+          languages: string[]
+          photo_mime_type: string | null
+          photo_path: string | null
+          photo_size_bytes: number | null
+          photo_uploaded_at: string | null
+          production_id: string
+          status: Database["public"]["Enums"]["casting_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "casting_actors"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_crew_availability: {
+        Args: {
+          new_availability: Database["public"]["Enums"]["crew_availability"]
+          target_crew_member_id: string
+          target_production_id: string
+        }
+        Returns: {
+          availability: Database["public"]["Enums"]["crew_availability"]
+          avatar_path: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string
+          currency: string | null
+          day_rate: number | null
+          department: Database["public"]["Enums"]["crew_department"]
+          id: string
+          name: string
+          notes: string | null
+          production_id: string
+          production_member_id: string | null
+          project_rate: number | null
+          role_title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "crew_members"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_crew_member: {
+        Args: {
+          new_availability: Database["public"]["Enums"]["crew_availability"]
+          new_avatar_path: string
+          new_contact_email: string
+          new_contact_phone: string
+          new_currency: string
+          new_day_rate: number
+          new_department: Database["public"]["Enums"]["crew_department"]
+          new_name: string
+          new_notes: string
+          new_production_member_id: string
+          new_project_rate: number
+          new_role_title: string
+          target_crew_member_id: string
+          target_production_id: string
+        }
+        Returns: {
+          availability: Database["public"]["Enums"]["crew_availability"]
+          avatar_path: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string
+          currency: string | null
+          day_rate: number | null
+          department: Database["public"]["Enums"]["crew_department"]
+          id: string
+          name: string
+          notes: string | null
+          production_id: string
+          production_member_id: string | null
+          project_rate: number | null
+          role_title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "crew_members"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_production: {
+        Args: {
+          clear_logline?: boolean
+          new_logline?: string
+          new_name?: string
+          new_slug?: string
+          new_status?: Database["public"]["Enums"]["production_status"]
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          logline: string | null
+          name: string
+          slug: string
+          status: Database["public"]["Enums"]["production_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "productions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_production_member_role: {
+        Args: {
+          new_role: Database["public"]["Enums"]["production_role"]
+          target_member_id: string
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          joined_at: string
+          production_id: string
+          role: Database["public"]["Enums"]["production_role"]
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "production_members"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_scene: {
+        Args: {
+          new_location: string
+          new_scene_number: string
+          new_script_notes: string
+          new_slugline: string
+          new_sort_order: number
+          target_production_id: string
+          target_scene_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          location: string | null
+          production_id: string
+          scene_number: string
+          script_notes: string | null
+          slugline: string
+          sort_order: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "scenes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_task: {
+        Args: {
+          new_assignee_crew_ids: string[]
+          new_category_id: string
+          new_description: string
+          new_due_date: string
+          new_status: Database["public"]["Enums"]["task_status"]
+          new_task_steps: Json
+          new_title: string
+          target_production_id: string
+          target_task_id: string
+        }
+        Returns: {
+          category_id: string
+          created_at: string
+          created_by: string
+          description: string | null
+          due_date: string | null
+          id: string
+          production_id: string
+          status: Database["public"]["Enums"]["task_status"]
+          title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "tasks"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_task_category: {
+        Args: {
+          new_name: string
+          new_sort_order: number
+          target_category_id: string
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          is_default: boolean
+          name: string
+          production_id: string
+          sort_order: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "task_categories"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+    }
+    Enums: {
+      call_sheet_completion_status: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED"
+      call_sheet_confirmation_status: "PENDING" | "CONFIRMED" | "DECLINED"
+      call_sheet_status: "DRAFT" | "PUBLISHED" | "COMPLETED" | "CANCELLED"
+      casting_status:
+        | "NOT_REACHED_OUT"
+        | "REACHED_OUT"
+        | "AVAILABLE"
+        | "IN_CONSIDERATION"
+        | "SELECTED"
+        | "REJECTED"
+      crew_availability: "AVAILABLE" | "LIMITED" | "UNAVAILABLE"
+      crew_department:
+        | "DIRECTION"
+        | "CAMERA"
+        | "LIGHTING"
+        | "SOUND"
+        | "MAKEUP"
+        | "COSTUME"
+        | "ART_DIRECTION"
+        | "EDITING"
+        | "VFX"
+        | "PRODUCTION"
+        | "MARKETING"
+      invitation_status: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED"
+      production_role:
+        | "OWNER"
+        | "PRODUCER"
+        | "DIRECTOR"
+        | "FIRST_ASSISTANT_DIRECTOR"
+        | "EDITOR"
+        | "DOP"
+        | "CAMERA"
+        | "DIT"
+        | "LINE_PRODUCER"
+        | "CREW_MEMBER"
+      production_status: "ACTIVE" | "ARCHIVED"
+      task_status:
+        | "TODO"
+        | "IN_PROGRESS"
+        | "BLOCKED"
+        | "COMPLETED"
+        | "CANCELLED"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      call_sheet_completion_status: ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"],
+      call_sheet_confirmation_status: ["PENDING", "CONFIRMED", "DECLINED"],
+      call_sheet_status: ["DRAFT", "PUBLISHED", "COMPLETED", "CANCELLED"],
+      casting_status: [
+        "NOT_REACHED_OUT",
+        "REACHED_OUT",
+        "AVAILABLE",
+        "IN_CONSIDERATION",
+        "SELECTED",
+        "REJECTED",
+      ],
+      crew_availability: ["AVAILABLE", "LIMITED", "UNAVAILABLE"],
+      crew_department: [
+        "DIRECTION",
+        "CAMERA",
+        "LIGHTING",
+        "SOUND",
+        "MAKEUP",
+        "COSTUME",
+        "ART_DIRECTION",
+        "EDITING",
+        "VFX",
+        "PRODUCTION",
+        "MARKETING",
+      ],
+      invitation_status: ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"],
+      production_role: [
+        "OWNER",
+        "PRODUCER",
+        "DIRECTOR",
+        "FIRST_ASSISTANT_DIRECTOR",
+        "EDITOR",
+        "DOP",
+        "CAMERA",
+        "DIT",
+        "LINE_PRODUCER",
+        "CREW_MEMBER",
+      ],
+      production_status: ["ACTIVE", "ARCHIVED"],
+      task_status: ["TODO", "IN_PROGRESS", "BLOCKED", "COMPLETED", "CANCELLED"],
+    },
+  },
+} as const
+

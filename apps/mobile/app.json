@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "SAMPADA Portal",
+    "slug": "sampada-portal",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "sampada",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sampada.portal"
+    },
+    "android": {
+      "package": "com.sampada.portal",
+      "adaptiveIcon": {
+        "backgroundColor": "#111111"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

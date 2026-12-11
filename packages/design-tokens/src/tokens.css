@@ -1,0 +1,9 @@
+:root {
+  --sampada-black: #111111;
+  --sampada-graphite: #191919;
+  --sampada-grey: #7f7f7f;
+  --sampada-white: #ffffff;
+  --sampada-border: rgba(255, 255, 255, 0.14);
+  --sampada-border-strong: rgba(255, 255, 255, 0.28);
+  --sampada-radius: 0px;
+}

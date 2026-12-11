@@ -1,0 +1,27 @@
+{
+  "version": 3,
+  "builds": [
+    {
+      "src": "apps/web/package.json",
+      "use": "@vercel/next",
+      "config": {
+        "includeFiles": ["supabase/**"]
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "/apps/web/api/$1"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/apps/web"
+    }
+  ],
+  "env": {
+    "NEXT_PUBLIC_SUPABASE_URL": "https://musvexzjhqhbjvanpaus.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_lHGOkApEIqaIwd8vb1MMa_JsNE7O38",
+    "SUPABASE_SERVICE_ROLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im11c3ZleHpqaHFoYmp2YW5wYXVzIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5Njk5MDM3MSwiZXhwIjoyMTEyNTY2MzcxfQ.zeSBCws7JTDf552tKoO_FdvF8vZGR21NFhjZ6-LoXAM"
+  }
+}
