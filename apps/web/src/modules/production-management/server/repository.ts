@@ -8,8 +8,12 @@ import type {
   CastingActorDto,
   CastingPhotoMimeType,
   CrewMemberDto,
+  DepartmentDto,
   EditEntryDto,
   EditEntryValues,
+  ExpenseClaimDto,
+  ExpenseReceiptMimeType,
+  ProductionMethod,
   SceneDto,
   ShotApprovalValues,
   ShotDto,
@@ -39,6 +43,19 @@ type CallSheetCastRow = Database["public"]["Tables"]["call_sheet_cast"]["Row"];
 type TakeRow = Database["public"]["Tables"]["takes"]["Row"];
 type ShotRow = Database["public"]["Tables"]["shots"]["Row"];
 type EditEntryRow = Database["public"]["Tables"]["edit_entries"]["Row"];
+type ProductionBudgetRow =
+  Database["public"]["Tables"]["production_budgets"]["Row"];
+type ExpenseClaimRow = Database["public"]["Tables"]["expense_claims"]["Row"];
+type DepartmentTotalRow =
+  Database["public"]["Views"]["department_budget_totals"]["Row"];
+
+/**
+ * An expense claim joined with its department. The claimant display name is
+ * resolved separately because the claim references `auth.users` directly.
+ */
+type ExpenseClaimWithRelations = ExpenseClaimRow & {
+  departments: { name: string } | null;
+};
 
 /**
  * An edit entry joined with the shot and take it references. The relations
@@ -81,6 +98,16 @@ export interface EditEntryListOptions {
   status?: Database["public"]["Enums"]["edit_entry_status"];
   search?: string;
   sort?: "sortOrder" | "status" | "createdAt" | "updatedAt";
+}
+
+export interface ExpenseClaimListOptions {
+  page: number;
+  pageSize: number;
+  departmentId?: string;
+  status?: Database["public"]["Enums"]["expense_claim_status"];
+  mine?: boolean;
+  claimantUserId: string;
+  sort?: "createdAt" | "amount" | "status";
 }
 
 export interface CrewMemberListOptions {
@@ -226,8 +253,40 @@ export interface CallSheetValues {
 const CASTING_PHOTO_BUCKET = "casting-photos";
 const CASTING_PHOTO_URL_TTL_SECONDS = 300;
 
+const EXPENSE_RECEIPT_BUCKET = "expense-receipts";
+const EXPENSE_RECEIPT_URL_TTL_SECONDS = 300;
+
 function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
+}
+
+function receiptExtension(mimeType: ExpenseReceiptMimeType): string {
+  switch (mimeType) {
+    case "image/jpeg":
+      return "jpg";
+    case "image/png":
+      return "png";
+    case "image/webp":
+      return "webp";
+    case "application/pdf":
+      return "pdf";
+  }
+}
+
+function toDepartmentDto(row: DepartmentTotalRow): DepartmentDto {
+  const allocatedAmount = Number(row.allocated_amount ?? 0);
+  const spentAmount = Number(row.spent_amount ?? 0);
+  return {
+    id: row.id ?? "",
+    productionId: row.production_id ?? "",
+    name: row.name ?? "",
+    code: row.code ?? "",
+    allocatedAmount,
+    spentAmount,
+    remainingAmount: allocatedAmount - spentAmount,
+    createdAt: row.created_at ?? "",
+    updatedAt: row.updated_at ?? "",
+  };
 }
 
 function pageRange(page: number, pageSize: number) {
@@ -355,6 +414,8 @@ function toShotDto(row: ShotRow): ShotDto {
     shootingStatus: row.shooting_status,
     approvedBy: row.approved_by,
     approvedAt: row.approved_at,
+    estimatedVfxCost:
+      row.estimated_vfx_cost === null ? null : Number(row.estimated_vfx_cost),
     createdBy: row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -2065,6 +2126,525 @@ export class ProductionManagementRepository {
           : null,
       auditionNotes: row.audition_notes,
       status: row.status,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  // Phase 5A — finance -------------------------------------------------------
+
+  async findProductionBudget(
+    productionId: string,
+  ): Promise<ProductionBudgetRow | null> {
+    const { data, error } = await this.supabase
+      .from("production_budgets")
+      .select("*")
+      .eq("production_id", productionId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    return data;
+  }
+
+  async updateProductionBudget(
+    productionId: string,
+    vfxCap: number,
+    vfxContingencyPercent: number,
+  ): Promise<ProductionBudgetRow | null> {
+    const { data, error } = await this.supabase.rpc(
+      "update_production_budget",
+      {
+        target_production_id: productionId,
+        new_vfx_cap: vfxCap,
+        new_vfx_contingency_percent: vfxContingencyPercent,
+      },
+    );
+
+    assertDatabaseSuccess(error);
+    return data;
+  }
+
+  /**
+   * The persisted shot estimates that feed the VFX projection. Only the
+   * hybrid and full-VFX shots contribute to the projected expenditure.
+   */
+  async listVfxEstimates(productionId: string): Promise<
+    Array<{
+      shotId: string;
+      shotNumber: string;
+      productionMethod: ProductionMethod;
+      estimatedVfxCost: number | null;
+    }>
+  > {
+    const { data, error } = await this.supabase
+      .from("shots")
+      .select("id, shot_number, production_method, estimated_vfx_cost")
+      .eq("production_id", productionId);
+
+    assertDatabaseSuccess(error);
+    return (data ?? []).map((row) => ({
+      shotId: row.id,
+      shotNumber: row.shot_number,
+      productionMethod: row.production_method,
+      estimatedVfxCost:
+        row.estimated_vfx_cost === null ? null : Number(row.estimated_vfx_cost),
+    }));
+  }
+
+  async setShotVfxEstimate(
+    productionId: string,
+    shotId: string,
+    estimatedVfxCost: number | null,
+  ): Promise<ShotDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_shot_id: shotId,
+      new_estimated_vfx_cost: estimatedVfxCost,
+    } as unknown as Database["public"]["Functions"]["set_shot_vfx_estimate"]["Args"];
+
+    const { data, error } = await this.supabase.rpc(
+      "set_shot_vfx_estimate",
+      args,
+    );
+
+    assertDatabaseSuccess(error);
+    return data ? toShotDto(data) : null;
+  }
+
+  async listDepartments(productionId: string): Promise<DepartmentDto[]> {
+    const { data, error } = await this.supabase
+      .from("department_budget_totals")
+      .select("*")
+      .eq("production_id", productionId)
+      .order("name", { ascending: true });
+
+    assertDatabaseSuccess(error);
+    return (data ?? []).map((row) => toDepartmentDto(row));
+  }
+
+  async findDepartment(
+    productionId: string,
+    departmentId: string,
+  ): Promise<DepartmentDto | null> {
+    const { data, error } = await this.supabase
+      .from("department_budget_totals")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("id", departmentId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    return data ? toDepartmentDto(data) : null;
+  }
+
+  async createDepartment(
+    productionId: string,
+    values: { name: string; code: string; allocatedAmount: number },
+  ): Promise<DepartmentDto | null> {
+    const { data, error } = await this.supabase.rpc("create_department", {
+      target_production_id: productionId,
+      new_name: values.name,
+      new_code: values.code,
+      new_allocated_amount: values.allocatedAmount,
+    });
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findDepartment(productionId, data.id);
+  }
+
+  async updateDepartment(
+    productionId: string,
+    departmentId: string,
+    values: { name: string; code: string; allocatedAmount: number },
+  ): Promise<DepartmentDto | null> {
+    const { data, error } = await this.supabase.rpc("update_department", {
+      target_production_id: productionId,
+      target_department_id: departmentId,
+      new_name: values.name,
+      new_code: values.code,
+      new_allocated_amount: values.allocatedAmount,
+    });
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findDepartment(productionId, data.id);
+  }
+
+  async deleteDepartment(
+    productionId: string,
+    departmentId: string,
+  ): Promise<string | null> {
+    const { data, error } = await this.supabase.rpc("delete_department", {
+      target_production_id: productionId,
+      target_department_id: departmentId,
+    });
+
+    assertDatabaseSuccess(error);
+    return data;
+  }
+
+  async listExpenseClaims(
+    productionId: string,
+    options: ExpenseClaimListOptions,
+  ): Promise<RepositoryPage<ExpenseClaimDto>> {
+    let query = this.supabase
+      .from("expense_claims")
+      .select("*, departments(name)", { count: "exact" })
+      .eq("production_id", productionId);
+
+    if (options.departmentId) {
+      query = query.eq("department_id", options.departmentId);
+    }
+    if (options.status) {
+      query = query.eq("status", options.status);
+    }
+    if (options.mine) {
+      query = query.eq("claimant_user_id", options.claimantUserId);
+    }
+
+    const sort = options.sort ?? "createdAt";
+    const sortColumn =
+      sort === "amount"
+        ? "amount"
+        : sort === "status"
+          ? "status"
+          : "created_at";
+    const { start, end } = pageRange(options.page, options.pageSize);
+    const { data, error, count } = await query
+      .order(sortColumn, { ascending: sort !== "createdAt" })
+      .range(start, end);
+
+    assertDatabaseSuccess(error);
+    const rows = await this.toExpenseClaimDtos(data ?? []);
+    return { rows, total: count ?? data?.length ?? 0 };
+  }
+
+  async findExpenseClaim(
+    productionId: string,
+    expenseId: string,
+  ): Promise<ExpenseClaimDto | null> {
+    const { data, error } = await this.supabase
+      .from("expense_claims")
+      .select("*, departments(name)")
+      .eq("production_id", productionId)
+      .eq("id", expenseId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    const [claim] = await this.toExpenseClaimDtos([data]);
+    return claim ?? null;
+  }
+
+  async createExpenseClaim(
+    productionId: string,
+    values: {
+      departmentId: string;
+      category: string;
+      description: string;
+      amount: number;
+      paymentMode: ExpenseClaimDto["paymentMode"];
+    },
+  ): Promise<ExpenseClaimDto | null> {
+    const { data, error } = await this.supabase.rpc("create_expense_claim", {
+      target_production_id: productionId,
+      target_department_id: values.departmentId,
+      new_category: values.category,
+      new_description: values.description,
+      new_amount: values.amount,
+      new_payment_mode: values.paymentMode,
+    });
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findExpenseClaim(productionId, data.id);
+  }
+
+  async updateExpenseClaim(
+    productionId: string,
+    expenseId: string,
+    values: {
+      departmentId: string;
+      category: string;
+      description: string;
+      amount: number;
+      paymentMode: ExpenseClaimDto["paymentMode"];
+    },
+  ): Promise<ExpenseClaimDto | null> {
+    const { data, error } = await this.supabase.rpc("update_expense_claim", {
+      target_production_id: productionId,
+      target_expense_id: expenseId,
+      new_department_id: values.departmentId,
+      new_category: values.category,
+      new_description: values.description,
+      new_amount: values.amount,
+      new_payment_mode: values.paymentMode,
+    });
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findExpenseClaim(productionId, data.id);
+  }
+
+  async attachExpenseReceipt(
+    productionId: string,
+    expenseId: string,
+    receipt: {
+      path: string;
+      filename: string | null;
+      mimeType: ExpenseReceiptMimeType;
+      sizeBytes: number;
+    },
+  ): Promise<ExpenseClaimDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_expense_id: expenseId,
+      new_receipt_path: receipt.path,
+      new_receipt_filename: receipt.filename,
+      new_receipt_mime_type: receipt.mimeType,
+      new_receipt_size_bytes: receipt.sizeBytes,
+    } as unknown as Database["public"]["Functions"]["attach_expense_receipt"]["Args"];
+
+    const { data, error } = await this.supabase.rpc(
+      "attach_expense_receipt",
+      args,
+    );
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findExpenseClaim(productionId, data.id);
+  }
+
+  async reviewExpenseClaim(
+    productionId: string,
+    expenseId: string,
+    action: "approve" | "reject",
+    note: string | null,
+  ): Promise<ExpenseClaimDto | null> {
+    const { data, error } = await this.supabase.rpc(
+      action === "approve" ? "approve_expense_claim" : "reject_expense_claim",
+      {
+        target_production_id: productionId,
+        target_expense_id: expenseId,
+        new_review_note: note ?? "",
+      },
+    );
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findExpenseClaim(productionId, data.id);
+  }
+
+  async reimburseExpenseClaim(
+    productionId: string,
+    expenseId: string,
+    reference: string,
+  ): Promise<ExpenseClaimDto | null> {
+    const { data, error } = await this.supabase.rpc("reimburse_expense_claim", {
+      target_production_id: productionId,
+      target_expense_id: expenseId,
+      new_reimbursement_reference: reference,
+    });
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findExpenseClaim(productionId, data.id);
+  }
+
+  /**
+   * Deletes the claim and removes its receipt object from the private bucket.
+   * The receipt path is read before the row is removed, because the delete RPC
+   * does not return it.
+   */
+  async deleteExpenseClaim(
+    productionId: string,
+    expenseId: string,
+  ): Promise<string | null> {
+    const existing = await this.supabase
+      .from("expense_claims")
+      .select("receipt_path")
+      .eq("production_id", productionId)
+      .eq("id", expenseId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(existing.error);
+
+    const { data, error } = await this.supabase.rpc("delete_expense_claim", {
+      target_production_id: productionId,
+      target_expense_id: expenseId,
+    });
+
+    assertDatabaseSuccess(error);
+
+    const receiptPath = existing.data?.receipt_path ?? null;
+    if (receiptPath) {
+      const { error: removeError } = await this.supabase.storage
+        .from(EXPENSE_RECEIPT_BUCKET)
+        .remove([receiptPath]);
+      if (removeError) {
+        console.error(
+          "The deleted expense receipt could not be removed.",
+          removeError,
+        );
+      }
+    }
+
+    return data;
+  }
+
+  /**
+   * Uploads the receipt to the private bucket and records its metadata on the
+   * claim. The previous object is removed once the new metadata is stored.
+   */
+  async uploadExpenseReceipt(
+    productionId: string,
+    expenseId: string,
+    bytes: Uint8Array,
+    filename: string | null,
+    mimeType: ExpenseReceiptMimeType,
+  ): Promise<ExpenseClaimDto | null> {
+    const existing = await this.supabase
+      .from("expense_claims")
+      .select("receipt_path")
+      .eq("production_id", productionId)
+      .eq("id", expenseId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(existing.error);
+    if (!existing.data) {
+      throw new Error("Expense claim was not found.");
+    }
+
+    const extension = receiptExtension(mimeType);
+    const path = `${productionId}/${expenseId}/${crypto.randomUUID()}.${extension}`;
+    const storage = this.supabase.storage.from(EXPENSE_RECEIPT_BUCKET);
+    const { error: uploadError } = await storage.upload(path, bytes, {
+      contentType: mimeType,
+      upsert: false,
+    });
+
+    if (uploadError) {
+      throw uploadError;
+    }
+
+    try {
+      const claim = await this.attachExpenseReceipt(productionId, expenseId, {
+        path,
+        filename,
+        mimeType,
+        sizeBytes: bytes.byteLength,
+      });
+
+      if (!claim) {
+        throw new Error("attach_expense_receipt returned no record.");
+      }
+
+      if (existing.data.receipt_path && existing.data.receipt_path !== path) {
+        const { error: removeError } = await storage.remove([
+          existing.data.receipt_path,
+        ]);
+        if (removeError) {
+          console.error(
+            "The replaced expense receipt could not be removed.",
+            removeError,
+          );
+        }
+      }
+
+      return claim;
+    } catch (error) {
+      const { error: cleanupError } = await storage.remove([path]);
+      if (cleanupError) {
+        console.error(
+          "The uploaded expense receipt could not be removed.",
+          cleanupError,
+        );
+      }
+      throw error;
+    }
+  }
+
+  private async toExpenseClaimDtos(
+    rows: ExpenseClaimWithRelations[],
+  ): Promise<ExpenseClaimDto[]> {
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const claimantIds = [...new Set(rows.map((row) => row.claimant_user_id))];
+    const { data: profiles, error: profileError } = await this.supabase
+      .from("profiles")
+      .select("id, display_name")
+      .in("id", claimantIds);
+
+    assertDatabaseSuccess(profileError);
+    const nameById = new Map(
+      (profiles ?? []).map((profile) => [profile.id, profile.display_name]),
+    );
+
+    const receiptRows = rows.filter(
+      (row): row is ExpenseClaimWithRelations & { receipt_path: string } =>
+        row.receipt_path !== null,
+    );
+    const signedUrlByPath = new Map<string, string>();
+
+    if (receiptRows.length > 0) {
+      const { data, error } = await this.supabase.storage
+        .from(EXPENSE_RECEIPT_BUCKET)
+        .createSignedUrls(
+          receiptRows.map((row) => row.receipt_path),
+          EXPENSE_RECEIPT_URL_TTL_SECONDS,
+        );
+
+      if (error) {
+        throw error;
+      }
+      for (const signed of data ?? []) {
+        if (signed.path && signed.signedUrl) {
+          signedUrlByPath.set(signed.path, signed.signedUrl);
+        }
+      }
+    }
+
+    return rows.map((row) => ({
+      id: row.id,
+      productionId: row.production_id,
+      claimantUserId: row.claimant_user_id,
+      claimantName: nameById.get(row.claimant_user_id) ?? null,
+      departmentId: row.department_id,
+      departmentName: row.departments?.name ?? "",
+      category: row.category,
+      description: row.description,
+      amount: Number(row.amount),
+      paymentMode: row.payment_mode,
+      status: row.status,
+      receiptFilename: row.receipt_filename,
+      receiptMimeType: row.receipt_mime_type,
+      receiptSizeBytes: row.receipt_size_bytes,
+      receiptUrl: row.receipt_path
+        ? (signedUrlByPath.get(row.receipt_path) ?? null)
+        : null,
+      reviewNote: row.review_note,
+      reviewedAt: row.reviewed_at,
+      reimbursementReference: row.reimbursement_reference,
+      reimbursedAt: row.reimbursed_at,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));

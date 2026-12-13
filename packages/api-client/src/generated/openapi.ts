@@ -2386,6 +2386,746 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/productions/{productionId}/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the budget overview
+         * @description Requires the budgets.read capability. The VFX sandbox projects the persisted shot estimates against the production's VFX cap and the departmental budgets report the persisted allocations and approved spending.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Budget overview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BudgetOverviewSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update the VFX budget settings
+         * @description Requires the budgets.manage capability. At least one field is required.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BudgetUpdate"];
+                };
+            };
+            responses: {
+                /** @description Budget overview updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BudgetOverviewSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/shots/{shotId}/vfx-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                shotId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set the VFX estimate of a shot
+         * @description Requires the budgets.manage capability. An explicit null clears the estimate.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    shotId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ShotVfxEstimate"];
+                };
+            };
+            responses: {
+                /** @description Shot updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List departmental budgets
+         * @description Requires the budgets.read capability.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Departmental budgets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DepartmentListSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Create a departmental budget
+         * @description Requires the budgets.manage capability. The department code must be unique within the production.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DepartmentCreate"];
+                };
+            };
+            responses: {
+                /** @description Departmental budget created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DepartmentSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/departments/{departmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                departmentId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a departmental budget
+         * @description Requires the budgets.read capability.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    departmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Departmental budget details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DepartmentSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Delete a departmental budget
+         * @description Requires the budgets.manage capability. A department with expense claims cannot be deleted.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    departmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Departmental budget deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Update a departmental budget
+         * @description Requires the budgets.manage capability. At least one field is required.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    departmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DepartmentUpdate"];
+                };
+            };
+            responses: {
+                /** @description Departmental budget updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DepartmentSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List expense claims
+         * @description Requires the expenses.submit capability. Reviewers see every claim; other members see their own claims.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                    departmentId?: string;
+                    status?: components["schemas"]["ExpenseClaimStatus"];
+                    mine?: "true" | "false";
+                    sort?: "createdAt" | "amount" | "status";
+                };
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated expense claims */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpenseClaimListSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Submit an expense claim
+         * @description Requires the expenses.submit capability. The department must belong to the production.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExpenseClaimCreate"];
+                };
+            };
+            responses: {
+                /** @description Expense claim submitted */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpenseClaimSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/expenses/{expenseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                expenseId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an expense claim
+         * @description Requires the expenses.submit capability.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    expenseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Expense claim details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpenseClaimSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Delete a pending expense claim
+         * @description Requires the expenses.submit capability. Only the claimant can delete a pending claim.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    expenseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Expense claim deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Update a pending expense claim
+         * @description Requires the expenses.submit capability. Only the claimant can edit a pending claim.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    expenseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExpenseClaimUpdate"];
+                };
+            };
+            responses: {
+                /** @description Expense claim updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpenseClaimSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/expenses/{expenseId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                expenseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload the receipt of an expense claim
+         * @description Requires the expenses.submit capability. The receipt is stored privately and only the claimant can attach one to a pending claim.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    expenseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Receipt attached */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpenseClaimSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/expenses/{expenseId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                expenseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve an expense claim
+         * @description Requires the expenses.review capability. Only pending claims can be approved.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    expenseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ExpenseClaimReview"];
+                };
+            };
+            responses: {
+                /** @description Expense claim approved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpenseClaimSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/expenses/{expenseId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                expenseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject an expense claim
+         * @description Requires the expenses.review capability. Only pending claims can be rejected.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    expenseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ExpenseClaimReview"];
+                };
+            };
+            responses: {
+                /** @description Expense claim rejected */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpenseClaimSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/expenses/{expenseId}/reimburse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                expenseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an expense claim as reimbursed
+         * @description Requires the expenses.review capability. Only approved claims can be reimbursed.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    expenseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExpenseClaimReimbursement"];
+                };
+            };
+            responses: {
+                /** @description Expense claim reimbursed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpenseClaimSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/productions/{productionId}/call-sheets": {
         parameters: {
             query?: never;
@@ -3024,6 +3764,8 @@ export interface components {
             approvedBy: string | null;
             /** Format: date-time */
             approvedAt: string | null;
+            /** @description Estimated VFX cost of the shot. Estimates are financial data, so they are written with the budget capability. */
+            estimatedVfxCost: number | null;
             /** Format: uuid */
             createdBy: string;
             /** Format: date-time */
@@ -3494,6 +4236,149 @@ export interface components {
                 items: components["schemas"]["EditEntry"][];
                 pageInfo: components["schemas"]["PageInfo"];
             };
+        };
+        BudgetOverviewSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["BudgetOverview"];
+        };
+        DepartmentSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Department"];
+        };
+        DepartmentListSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Department"][];
+        };
+        ExpenseClaimSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["ExpenseClaim"];
+        };
+        ExpenseClaimListSuccess: {
+            /** @constant */
+            success: true;
+            data: {
+                items: components["schemas"]["ExpenseClaim"][];
+                pageInfo: components["schemas"]["PageInfo"];
+            };
+        };
+        BudgetOverview: {
+            /** Format: uuid */
+            productionId: string;
+            vfx: components["schemas"]["VfxBudgetSummary"];
+            departments: components["schemas"]["Department"][];
+        };
+        VfxBudgetSummary: {
+            cap: number;
+            contingencyPercent: number;
+            contingencyAmount: number;
+            /** @description Sum of the persisted estimates of the hybrid and full-VFX shots. Estimates are not actual expenses. */
+            projectedExpenditure: number;
+            remaining: number;
+            remainingAfterContingency: number;
+            overCap: boolean;
+            contingencyExceeded: boolean;
+            estimatedShotCount: number;
+            byMethod: components["schemas"]["VfxMethodBreakdown"][];
+        };
+        VfxMethodBreakdown: {
+            method: components["schemas"]["ProductionMethod"];
+            shotCount: number;
+            estimatedAmount: number;
+        };
+        BudgetUpdate: {
+            vfxCap?: number;
+            vfxContingencyPercent?: number;
+        };
+        ShotVfxEstimate: {
+            estimatedVfxCost?: number | null;
+        };
+        Department: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productionId: string;
+            name: string;
+            code: string;
+            allocatedAmount: number;
+            /** @description Sum of the approved and reimbursed expense claims of the department. */
+            spentAmount: number;
+            remainingAmount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DepartmentCreate: {
+            name: string;
+            code: string;
+            allocatedAmount?: number;
+        };
+        DepartmentUpdate: {
+            name?: string;
+            code?: string;
+            allocatedAmount?: number;
+        };
+        /** @enum {string} */
+        ExpensePaymentMode: "UPI" | "CASH" | "CARD";
+        /** @enum {string} */
+        ExpenseClaimStatus: "PENDING" | "APPROVED" | "REIMBURSED" | "REJECTED";
+        ExpenseClaim: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productionId: string;
+            /** Format: uuid */
+            claimantUserId: string;
+            claimantName: string | null;
+            /** Format: uuid */
+            departmentId: string;
+            departmentName: string;
+            category: string;
+            description: string;
+            amount: number;
+            paymentMode: components["schemas"]["ExpensePaymentMode"];
+            status: components["schemas"]["ExpenseClaimStatus"];
+            receiptFilename: string | null;
+            receiptMimeType: string | null;
+            receiptSizeBytes: number | null;
+            /** @description Short-lived signed URL of the private receipt. */
+            receiptUrl: string | null;
+            reviewNote: string | null;
+            /** Format: date-time */
+            reviewedAt: string | null;
+            reimbursementReference: string | null;
+            /** Format: date-time */
+            reimbursedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ExpenseClaimCreate: {
+            /** Format: uuid */
+            departmentId: string;
+            category: string;
+            description: string;
+            amount: number;
+            paymentMode: components["schemas"]["ExpensePaymentMode"];
+        };
+        ExpenseClaimUpdate: {
+            /** Format: uuid */
+            departmentId?: string;
+            category?: string;
+            description?: string;
+            amount?: number;
+            paymentMode?: components["schemas"]["ExpensePaymentMode"];
+        };
+        ExpenseClaimReview: {
+            note?: string | null;
+        };
+        ExpenseClaimReimbursement: {
+            reference: string;
         };
         CallSheetSuccess: {
             /** @constant */

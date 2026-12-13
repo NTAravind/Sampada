@@ -7,6 +7,8 @@ import { CallSheetManagement } from "@/components/production-management/call-she
 import { CastingManagement } from "@/components/production-management/casting-management";
 import { CrewManagement } from "@/components/production-management/crew-management";
 import { EditManagement } from "@/components/production-management/edit-management";
+import { ExpenseManagement } from "@/components/production-management/expense-management";
+import { FinanceManagement } from "@/components/production-management/finance-management";
 import { SceneManagement } from "@/components/production-management/scene-management";
 import { ShotManagement } from "@/components/production-management/shot-management";
 import { TaskManagement } from "@/components/production-management/task-management";
@@ -18,7 +20,15 @@ export function ProductionManagementPage({
 }: {
   productionId: string;
   resource:
-    "crew" | "tasks" | "casting" | "scenes" | "shots" | "edit" | "call-sheets";
+    | "crew"
+    | "tasks"
+    | "casting"
+    | "scenes"
+    | "shots"
+    | "edit"
+    | "budget"
+    | "expenses"
+    | "call-sheets";
 }) {
   const api = getWebApiClient();
   const productionQuery = useQuery({
@@ -55,7 +65,15 @@ function ProductionManagementContent({
   productionId: string;
   role: ProductionRole;
   resource:
-    "crew" | "tasks" | "casting" | "scenes" | "shots" | "edit" | "call-sheets";
+    | "crew"
+    | "tasks"
+    | "casting"
+    | "scenes"
+    | "shots"
+    | "edit"
+    | "budget"
+    | "expenses"
+    | "call-sheets";
 }) {
   const canReadCrewDirectory = roleHasCapability(role, "crew.read");
   const canReadCasting = roleHasCapability(role, "casting.read");
@@ -134,6 +152,27 @@ function ProductionManagementContent({
       <EditManagement
         productionId={productionId}
         canManage={roleHasCapability(role, "edit.manage")}
+      />
+    );
+  }
+
+  if (resource === "budget") {
+    if (!roleHasCapability(role, "budgets.read")) return <NoAccess />;
+    return (
+      <FinanceManagement
+        productionId={productionId}
+        canManageBudgets={roleHasCapability(role, "budgets.manage")}
+      />
+    );
+  }
+
+  if (resource === "expenses") {
+    if (!roleHasCapability(role, "expenses.submit")) return <NoAccess />;
+    return (
+      <ExpenseManagement
+        productionId={productionId}
+        canSubmit={roleHasCapability(role, "expenses.submit")}
+        canReview={roleHasCapability(role, "expenses.review")}
       />
     );
   }

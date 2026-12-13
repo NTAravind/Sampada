@@ -2,7 +2,7 @@
 
 ## Security objectives
 
-The implemented Phase 1 and Phase 2 backend protects:
+The implemented Phase 1 through Phase 5A backend protects:
 
 - authenticated identity;
 - production membership and role boundaries;
@@ -11,10 +11,12 @@ The implemented Phase 1 and Phase 2 backend protects:
 - crew, task, casting, planning-scene, and call-sheet state transitions;
 - broad versus assigned production data scope;
 - private casting-photo storage;
+- private expense-receipt storage;
+- VFX budget, departmental budget, and expense-claim state transitions;
 - audit and production-event history;
 - error responses and environment configuration.
 
-The visible web and mobile clients currently expose only Phase 1 workflows. The Phase 2 API, database, and shared client are implemented and locally tested; no browser or native-device Phase 2 flow is claimed.
+The web and mobile clients expose the Phase 1-5A workflows. Every Phase 2-5A flow is implemented and locally tested; the browser suite covers the core paths, and native-device behavior has not been run.
 
 ## Trust boundaries
 
@@ -52,7 +54,7 @@ Client-provided user IDs, roles, owner status, capability claims, production own
 4. rejects invalid or expired tokens;
 5. returns the verified user and a user-scoped Supabase client.
 
-No service-role key is used by the Phase 1 or Phase 2 API.
+No service-role key is used by the Phase 1-5A API.
 
 ## Authorization layers
 
@@ -68,8 +70,8 @@ Hiding a web/mobile control is not considered an authorization control. Missing 
 ## Production isolation
 
 - RLS policies scope production-owned rows to the caller's memberships and capabilities.
-- Every Phase 2, Phase 3, and Phase 4 table and child row carries `production_id`.
-- Composite `(id, production_id)` foreign keys prevent task assignees, call-sheet participants, scene references, shots, takes, and cut list entries from crossing production boundaries.
+- Every Phase 2, Phase 3, Phase 4, and Phase 5 table and child row carries `production_id`.
+- Composite `(id, production_id)` foreign keys prevent task assignees, call-sheet participants, scene references, shots, takes, cut list entries, and expense claims from crossing production boundaries.
 - The API does not accept a role as proof of membership.
 - A production that is inaccessible to the caller returns `404`, not `403`, to avoid disclosing its existence.
 - The API integration and pgTAP suites create independent users/productions and verify denial in both directions.
@@ -87,10 +89,24 @@ The TypeScript capability map and PostgreSQL `private.role_has_capability` mirro
 - `schedules.read`: read all call sheets.
 - `shooting.read`: read shots and takes.
 - `edit.read`: read the editorial cut list.
+- `budgets.read`: read the VFX sandbox and the departmental budgets.
 
 Shooting writes are separate capabilities: `shooting.manage` creates, updates, and deletes shots and takes, while `shots.approve` alone approves a shot against a take. `OWNER`, `PRODUCER`, `DIRECTOR`, and `FIRST_ASSISTANT_DIRECTOR` hold `shots.approve`; `DOP`, `CAMERA`, and `DIT` hold `shooting.manage` but not approval.
 
 Cut list writes are separate capabilities too: `edit.manage` creates, updates, and deletes cut list entries. `OWNER`, `PRODUCER`, `DIRECTOR`, and `EDITOR` hold `edit.manage`; `FIRST_ASSISTANT_DIRECTOR` and `DIT` hold `edit.read` only.
+
+### Finance capabilities
+
+Financial access uses four capabilities that are kept separate on purpose:
+
+- `budgets.read`: read the VFX sandbox and the departmental budgets.
+- `budgets.manage`: update the VFX cap and contingency, set a shot's VFX estimate, and create, update, or delete a departmental budget.
+- `expenses.submit`: read and submit expense claims.
+- `expenses.review`: read every claim of the production and drive the approve, reject, and reimburse transitions.
+
+`OWNER` and `PRODUCER` hold all four. `LINE_PRODUCER` holds all four as well: the line producer tracks the departmental budgets and approves reimbursements. `CREW_MEMBER` holds `expenses.submit` only, so a crew member can submit and follow their own claims without seeing the budget figures or anyone else's claims. Every other role holds none of them.
+
+`LINE_PRODUCER` also gained `shooting.read` in Phase 5, because the budget screen must list the shots of the production to attach a VFX estimate to, and the `shots` RLS policy requires `shooting.read`. No other role's shooting access changed.
 
 ### Assigned-scope capabilities
 
@@ -115,6 +131,8 @@ It does **not** receive:
 - `scenes.read` for the planning-scene directory;
 - `shooting.read` for shots and takes;
 - `edit.read` for the cut list;
+- `budgets.read` for the VFX sandbox and the departmental budgets;
+- `expenses.review` for the expense claims of the production;
 - `tasks.read` or `schedules.read` for broad lists.
 
 The availability RPC adds a second ownership check: a `CREW_MEMBER` can update only the crew record linked to the caller's own production membership. RLS allows the caller's own record and limited crew rows needed to hydrate assigned task/call-sheet labels without exposing the full directory.
@@ -159,6 +177,24 @@ The delivery payload must be handled as a secret. Adding an email provider requi
 
 Signed URLs are bearer-style temporary access. They must not be cached beyond their intended use or persisted as durable public links.
 
+## Expense-receipt security
+
+- The `expense-receipts` Supabase Storage bucket is private (`public = false`).
+- The bucket accepts JPEG, PNG, WebP, and PDF files up to 5 MiB.
+- API route validation checks MIME type and size before upload.
+- Storage paths are production-scoped: `{productionId}/{expenseId}/{randomFileName}`.
+- The insert policy requires `expenses.submit` on the production named by the first path segment.
+- The select, update, and delete policies require `expenses.review` on that production, or ownership of the claim named by the second path segment.
+- PostgreSQL stores the internal path, MIME type, size, and upload time; the API does not expose the path.
+- Authorized API reads return a short-lived signed URL (300 seconds), regenerated on every read.
+- Replacing a receipt cleans up the superseded object; deleting a claim cleans up its receipt object. Cleanup failures are logged rather than hidden.
+
+A receipt is financial evidence, so it is never publicly readable and never served from a durable URL. The signed-URL rules above apply unchanged.
+
+### Known limitation
+
+Deleting a production does **not** delete its storage objects. The receipt (and the casting photo) stays in the private bucket, but it is unreachable: the storage policies resolve the production from the object path and the production no longer exists, so neither the reviewer check nor the claimant check can succeed. The objects are billed storage until removed manually. Deleting a claim directly removes its receipt.
+
 ## Auditability
 
 Audited operations include:
@@ -170,7 +206,12 @@ Audited operations include:
 - task category and task create/update/delete;
 - casting profile and photo metadata create/update/delete;
 - planning-scene create/update/delete;
-- call-sheet create/update/duplicate/delete.
+- call-sheet create/update/duplicate/delete;
+- shot and take create/update/delete and shot approval;
+- cut list entry create/update/delete;
+- production budget update and shot VFX estimate update;
+- department create/update/delete;
+- expense claim create/update/receipt/approve/reject/reimburse/delete.
 
 The actor is derived from `auth.uid()`. Audit/event rows are not directly writable by the authenticated role and survive production deletion.
 
@@ -183,6 +224,9 @@ The actor is derived from `auth.uid()`. Audit/event rows are not directly writab
 - Unknown payload properties are rejected by the shared schemas.
 - Task/call-sheet child IDs are uniqueness-checked before the transaction and production-checked inside it.
 - Multipart photo input must contain a `File` in the `file` field with an allowed MIME type and valid size.
+- Multipart receipt input follows the same rule, with the PDF type added to the allowed list.
+- Department codes are constrained to `^[A-Z][A-Z0-9_]{1,15}$` and are unique per production.
+- Expense amounts must be greater than zero; the VFX cap must be zero or greater and the contingency between 0 and 100.
 
 ## Rate limiting
 
@@ -208,22 +252,24 @@ The current implementation is process-local and resets when the process restarts
 ## Database privileges
 
 - RLS is enabled on all public application tables.
-- Direct writes to production, membership, invitation, Phase 2 domain, Phase 3 shooting, Phase 4 cut list, audit, and event tables are revoked.
+- Direct writes to production, membership, invitation, Phase 2 domain, Phase 3 shooting, Phase 4 cut list, Phase 5 finance, audit, and event tables are revoked.
 - Profile updates are column-restricted.
 - Public RPCs are executable only by `authenticated`.
 - `private` implementations use `security definer`, fixed `search_path = ''`, qualified object names, and repeat authorization checks.
-- The public Phase 2, Phase 3, and Phase 4 wrappers remain `security invoker` and intentionally expose no elevated table privileges themselves.
+- The public Phase 2, Phase 3, Phase 4, and Phase 5 wrappers remain `security invoker` and intentionally expose no elevated table privileges themselves.
+- The `department_budget_totals` view is created with `security_invoker = true`, so the expense-claim RLS policy stays in force while the view aggregates. It does not widen the set of claims a caller can read.
 
 ## Current limitations
 
 1. **Invitation delivery:** no email provider is configured; delivery is manual.
 2. **Rate limiting:** process-local, not distributed.
-3. **Hosted security verification:** the local Supabase environment is fully verified; the hosted project was exercised over HTTP for the Phase 1-4 flows, but the hosted dashboard settings (leaked-password protection, advisor findings) are still open owner actions.
-4. **Browser/native verification:** the Playwright suite covers sign-up, production creation, crew and task creation, the shooting workflow, and the editorial cut list against the local stack; casting upload, call sheets, invitations, and native-device behavior were not exercised.
+3. **Hosted security verification:** the local Supabase environment is fully verified; the hosted project was exercised over HTTP for the Phase 1-5A flows, but the hosted dashboard settings (leaked-password protection, advisor findings) are still open owner actions.
+4. **Browser/native verification:** the Playwright suite covers sign-up, production creation, crew and task creation, the shooting workflow, the editorial cut list, and the Phase 5A budget and expense flows against the local stack; casting upload, call sheets, invitations, and native-device behavior were not exercised.
 5. **Account recovery/email templates:** Supabase defaults are used; product-specific templates are not implemented.
 6. **Security monitoring:** production alerting, WAF rules, and centralized log retention are deployment concerns not yet configured.
-7. **External media providers:** Cloudflare R2 and Google Drive are deferred. Only private Supabase Storage casting photos are implemented.
-8. **Realtime:** `shots`, `takes`, and `edit_entries` are in the `supabase_realtime` publication, but no client subscribes yet, so realtime authorization behavior is not exercised by any application code.
+7. **External media providers:** Cloudflare R2 and Google Drive are deferred. Only private Supabase Storage casting photos and expense receipts are implemented.
+8. **Realtime:** `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, and `expense_claims` are in the `supabase_realtime` publication, but no client subscribes yet, so realtime authorization behavior is not exercised by any application code.
+9. **Storage garbage collection:** deleting a production leaves its casting photos and expense receipts in their private buckets. They are unreachable, but they are not removed. Deleting an expense claim does remove its receipt.
 
 ## Verification
 
@@ -237,6 +283,6 @@ pnpm lint
 pnpm test
 ```
 
-The database suite independently tests RLS, SQL authorization, assigned scope, production isolation, storage policies, transactional Phase 2 operations, Phase 3 shooting authorization (capability gates, approval idempotency, cross-production shot/take references, cleanup order), and Phase 4 cut list authorization (capability gates, duplicate-shot conflicts, take/shot mismatch rejection, cleanup order). The API suite independently tests token authentication, service authorization, Phase 1 workflows, Phase 2 CRUD, private photo responses, call-sheet replacement/duplication, assigned-scope behavior, Phase 3 shot/take CRUD, approval capability checks, production isolation, and Phase 4 cut list CRUD, summary exports, capability checks, and production isolation.
+The database suite independently tests RLS, SQL authorization, assigned scope, production isolation, storage policies, transactional Phase 2 operations, Phase 3 shooting authorization (capability gates, approval idempotency, cross-production shot/take references, cleanup order), Phase 4 cut list authorization (capability gates, duplicate-shot conflicts, take/shot mismatch rejection, cleanup order), and Phase 5A finance authorization (budget/department/expense capability gates, the expense-claim state machine, receipt metadata, the duplicate-department-code conflict, and the cleanup order that removes claims before departments). The API suite independently tests token authentication, service authorization, Phase 1 workflows, Phase 2 CRUD, private photo responses, call-sheet replacement/duplication, assigned-scope behavior, Phase 3 shot/take CRUD, approval capability checks, production isolation, Phase 4 cut list CRUD, summary exports, capability checks, production isolation, and Phase 5A budget/department/expense CRUD, receipt upload, review lifecycle, and production isolation.
 
-The local run does not constitute native-device verification. The hosted project was exercised over HTTP (hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, approval, and cut list routes) with the verification records deleted afterwards, and the browser suite runs the real sign-up, production, crew, task, shooting, and cut list flows against the local stack.
+The local run does not constitute native-device verification. The hosted project was exercised over HTTP (hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, approval, cut list, budget, department, and expense routes) with the verification records deleted afterwards, and the browser suite runs the real sign-up, production, crew, task, shooting, cut list, budget, and expense flows against the local stack.

@@ -1,6 +1,6 @@
 # API
 
-The Phase 1 and Phase 2 API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
+The Phase 1 through Phase 5 API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
 
 Base path:
 
@@ -268,6 +268,95 @@ Cut list list filters are `shotId`, `status`, `search`, and `sort` (`sortOrder`,
 Both summaries are generated server-side from the stored cut order and cover every entry in the production, not only the current page. The CSV response is `text/csv` and carries the shot, scene, status, reel, transition, timecodes, clip filename, and notes columns. The EDL response is a CMX3600 (`FCM: NON-DROP FRAME`) edit decision list; when an entry has no record timecodes, the record timeline is derived from the source duration so it stays continuous. Both responses are sent with `Content-Disposition: attachment` and `Cache-Control: no-store`.
 
 Updates use the same complete-replacement convention as Phases 2 and 3: omitted fields keep their stored value and an explicit `null` clears a nullable column.
+
+## Phase 5 endpoints
+
+All Phase 5 routes are nested under a production ID. `productionId`, `shotId`, `departmentId`, and `expenseId` are UUIDs.
+
+### Production budget and VFX sandbox
+
+| Method  | Path                                                    | Required authority | Purpose                            |
+| ------- | ------------------------------------------------------- | ------------------ | ---------------------------------- |
+| `GET`   | `/productions/:productionId/budget`                     | `budgets.read`     | Read the budget overview           |
+| `PATCH` | `/productions/:productionId/budget`                     | `budgets.manage`   | Update the VFX cap and contingency |
+| `PATCH` | `/productions/:productionId/shots/:shotId/vfx-estimate` | `budgets.manage`   | Set one shot's VFX estimate        |
+
+The budget overview returns the production's VFX settings, the projected VFX spend, and the departmental budgets:
+
+```json
+{
+  "productionId": "<uuid>",
+  "vfx": {
+    "cap": 1500000,
+    "contingencyPercent": 10,
+    "contingencyAmount": 150000,
+    "projectedExpenditure": 500000,
+    "remaining": 1000000,
+    "remainingAfterContingency": 850000,
+    "overCap": false,
+    "contingencyExceeded": false,
+    "estimatedShotCount": 1,
+    "byMethod": [
+      { "method": "HYBRID", "shotCount": 1, "estimatedAmount": 500000 }
+    ]
+  },
+  "departments": []
+}
+```
+
+The VFX sandbox is an estimate sandbox, not an accounting ledger: `projectedExpenditure` is the sum of the persisted `estimatedVfxCost` values on shots whose production method is `HYBRID` or `FULL_VFX`, and `remaining` is `cap - projectedExpenditure`. A `PRACTICAL` shot never contributes. `overCap` is true when the projection exceeds the cap, and `contingencyExceeded` is true when `remainingAfterContingency` is negative. `byMethod[].shotCount` counts every shot of that method, while `estimatedShotCount` counts only the shots that carry an estimate.
+
+The `PATCH /budget` body accepts `vfxCap` and `vfxContingencyPercent`; at least one field is required. Omitted fields keep their stored value, so a cap-only update does not reset the contingency. `vfxCap` must be zero or greater and `vfxContingencyPercent` must be between 0 and 100.
+
+The `PATCH /shots/:shotId/vfx-estimate` body is `{ "estimatedVfxCost": <number|null> }`. A `null` clears the estimate. The shot must belong to the production, and the value must be zero or greater.
+
+### Departmental budgets
+
+| Method   | Path                                                   | Required authority | Purpose                        |
+| -------- | ------------------------------------------------------ | ------------------ | ------------------------------ |
+| `GET`    | `/productions/:productionId/departments`               | `budgets.read`     | List departmental budgets      |
+| `POST`   | `/productions/:productionId/departments`               | `budgets.manage`   | Create a departmental budget   |
+| `GET`    | `/productions/:productionId/departments/:departmentId` | `budgets.read`     | Read one departmental budget   |
+| `PATCH`  | `/productions/:productionId/departments/:departmentId` | `budgets.manage`   | Update one departmental budget |
+| `DELETE` | `/productions/:productionId/departments/:departmentId` | `budgets.manage`   | Delete one departmental budget |
+
+A department requires `name` (2-80 characters) and a `code` matching `^[A-Z][A-Z0-9_]{1,15}$`. The code is unique per production, so a duplicate code returns `409 CONFLICT`. `allocatedAmount` defaults to `0` and must be zero or greater.
+
+Every production is seeded with four departments on creation: **Camera** (`CAMERA`), **Art** (`ART`), and **Sound** (`SOUND`) with no allocation, and **Marketing** (`MARKETING`) with an allocation of `2000000`. **VFX is deliberately not seeded**: the VFX spend is tracked by the per-shot estimates in the sandbox, not by a departmental budget.
+
+The response resolves `spentAmount` from the approved and reimbursed expense claims of that department and `remainingAmount` as `allocatedAmount - spentAmount`.
+
+A department that still has expense claims cannot be deleted; the API returns `409 CONFLICT`.
+
+### Expense claims
+
+| Method   | Path                                                       | Required authority | Purpose                     |
+| -------- | ---------------------------------------------------------- | ------------------ | --------------------------- |
+| `GET`    | `/productions/:productionId/expenses`                      | `expenses.submit`  | List expense claims         |
+| `POST`   | `/productions/:productionId/expenses`                      | `expenses.submit`  | Submit an expense claim     |
+| `GET`    | `/productions/:productionId/expenses/:expenseId`           | `expenses.submit`  | Read one expense claim      |
+| `PATCH`  | `/productions/:productionId/expenses/:expenseId`           | `expenses.submit`  | Edit one pending claim      |
+| `DELETE` | `/productions/:productionId/expenses/:expenseId`           | `expenses.submit`  | Delete one pending claim    |
+| `POST`   | `/productions/:productionId/expenses/:expenseId/receipt`   | `expenses.submit`  | Attach a private receipt    |
+| `POST`   | `/productions/:productionId/expenses/:expenseId/approve`   | `expenses.review`  | Approve a pending claim     |
+| `POST`   | `/productions/:productionId/expenses/:expenseId/reject`    | `expenses.review`  | Reject a pending claim      |
+| `POST`   | `/productions/:productionId/expenses/:expenseId/reimburse` | `expenses.review`  | Mark an approved claim paid |
+
+An expense claim requires `departmentId`, `category` (2-80 characters), `description` (2-2000 characters), a positive `amount`, and a `paymentMode` (`UPI`, `CASH`, or `CARD`). The department must belong to the production.
+
+A claim starts at `PENDING`. Only the claimant can edit or delete their own claim, and only while it is `PENDING`; any other combination returns `403 FORBIDDEN` or `409 CONFLICT`. The lifecycle is `PENDING` → `APPROVED` → `REIMBURSED`, with `PENDING` → `REJECTED` as the alternative branch. Approving or rejecting a claim that is not `PENDING` returns `409 CONFLICT`, and reimbursing a claim that is not `APPROVED` returns `409 CONFLICT`. Reimbursement requires a non-empty `reference` (up to 120 characters).
+
+The review body is `{ "note": "<string>" }` and is optional; an empty note is stored as `null`. The reimbursement body is `{ "reference": "<string>" }` and is required.
+
+Expense list filters are `departmentId`, `status` (`PENDING`, `APPROVED`, `REIMBURSED`, `REJECTED`), `mine` (`"true"` or `"false"`), and `sort` (`amount`, `status`, `createdAt`, `updatedAt`). The response is paginated in the standard envelope.
+
+A caller sees the claims of a production when they hold `expenses.review`, or when the claim is their own. A `CREW_MEMBER` holds `expenses.submit` and therefore sees and submits their own claims without seeing anyone else's.
+
+### Expense receipts
+
+The receipt route accepts `multipart/form-data` with a single `file` field. The file must be a JPEG, PNG, WebP image, or a PDF document, and must not exceed 5 MB; anything else returns `400 VALIDATION_ERROR`. Receipts are stored in the private `expense-receipts` bucket under `{productionId}/{expenseId}/{uuid}.{ext}`. The API never returns a public URL: the response carries a signed URL with a 300-second lifetime, which is regenerated on every read.
+
+A receipt can only be attached while the claim is `PENDING`, and only by the claimant. Replacing a receipt deletes the previous object from the bucket, and deleting a claim deletes its receipt object.
 
 ## Assigned-scope behavior
 

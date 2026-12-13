@@ -1,6 +1,8 @@
 import type {
   CallSheetDto,
+  DepartmentDto,
   EditEntryDto,
+  ExpenseClaimDto,
   ShotDto,
   TakeDto,
   TaskDto,
@@ -131,6 +133,7 @@ function shotFixture(overrides: Partial<ShotDto> = {}): ShotDto {
     shootingStatus: "YET_TO_SHOOT",
     approvedBy: null,
     approvedAt: null,
+    estimatedVfxCost: null,
     createdBy: "30303030-3030-4303-8303-303030303030",
     createdAt: "2026-12-11T00:00:00.000Z",
     updatedAt: "2026-12-11T00:00:00.000Z",
@@ -177,6 +180,52 @@ function editEntryFixture(overrides: Partial<EditEntryDto> = {}): EditEntryDto {
     createdBy: "30303030-3030-4303-8303-303030303030",
     createdAt: "2026-12-11T00:00:00.000Z",
     updatedAt: "2026-12-11T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function departmentFixture(
+  overrides: Partial<DepartmentDto> = {},
+): DepartmentDto {
+  return {
+    id: "70707070-7070-4707-8707-707070707070",
+    productionId,
+    name: "Camera",
+    code: "CAMERA",
+    allocatedAmount: 0,
+    spentAmount: 0,
+    remainingAmount: 0,
+    createdAt: "2026-12-14T00:00:00.000Z",
+    updatedAt: "2026-12-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function expenseClaimFixture(
+  overrides: Partial<ExpenseClaimDto> = {},
+): ExpenseClaimDto {
+  return {
+    id: "60606060-6060-4606-8606-606060606060",
+    productionId,
+    claimantUserId: "user-id",
+    claimantName: "Asha Rao",
+    departmentId: "70707070-7070-4707-8707-707070707070",
+    departmentName: "Camera",
+    category: "Travel",
+    description: "Taxi to the location",
+    amount: 1500,
+    paymentMode: "UPI",
+    status: "PENDING",
+    receiptFilename: null,
+    receiptMimeType: null,
+    receiptSizeBytes: null,
+    receiptUrl: null,
+    reviewNote: null,
+    reviewedAt: null,
+    reimbursementReference: null,
+    reimbursedAt: null,
+    createdAt: "2026-12-14T00:00:00.000Z",
+    updatedAt: "2026-12-14T00:00:00.000Z",
     ...overrides,
   };
 }
@@ -236,6 +285,24 @@ function createRepository(
     createEditEntry: vi.fn(),
     updateEditEntry: vi.fn(async () => null),
     deleteEditEntry: vi.fn(async () => null),
+    findProductionBudget: vi.fn(async () => null),
+    updateProductionBudget: vi.fn(async () => null),
+    listVfxEstimates: vi.fn(async () => []),
+    setShotVfxEstimate: vi.fn(async () => null),
+    listDepartments: vi.fn(async () => []),
+    findDepartment: vi.fn(async () => null),
+    createDepartment: vi.fn(async () => null),
+    updateDepartment: vi.fn(async () => null),
+    deleteDepartment: vi.fn(async () => null),
+    listExpenseClaims: vi.fn(async () => ({ rows: [], total: 0 })),
+    findExpenseClaim: vi.fn(async () => null),
+    createExpenseClaim: vi.fn(async () => null),
+    updateExpenseClaim: vi.fn(async () => null),
+    attachExpenseReceipt: vi.fn(async () => null),
+    reviewExpenseClaim: vi.fn(async () => null),
+    reimburseExpenseClaim: vi.fn(async () => null),
+    deleteExpenseClaim: vi.fn(async () => null),
+    uploadExpenseReceipt: vi.fn(async () => null),
     ...overrides,
   } as ProductionManagementRepositoryContract;
 }
@@ -638,5 +705,242 @@ describe("ProductionManagementService", () => {
     expect(edl.contentType).toContain("text/plain");
     expect(edl.body).toContain("TITLE: SAMPADA CUT LIST");
     expect(edl.body).toContain("* FROM CLIP NAME: ghat_dawn_t01.mp4");
+  });
+
+  it("projects the VFX sandbox from the persisted estimates", async () => {
+    const repository = createRepository({
+      findProductionBudget: vi.fn(async () => ({
+        vfx_cap: 1500000,
+        vfx_contingency_percent: 10,
+      })),
+      listVfxEstimates: vi.fn(async () => [
+        {
+          shotId,
+          shotNumber: "01A",
+          productionMethod: "HYBRID" as const,
+          estimatedVfxCost: 500000,
+        },
+        {
+          shotId: "20202020-2020-4202-8202-202020202020",
+          shotNumber: "01B",
+          productionMethod: "PRACTICAL" as const,
+          estimatedVfxCost: 900000,
+        },
+      ]),
+      listDepartments: vi.fn(async () => []),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    const overview = await service.getBudgetOverview(productionId);
+
+    expect(overview.vfx.projectedExpenditure).toBe(500000);
+    expect(overview.vfx.remaining).toBe(1000000);
+    expect(overview.vfx.remainingAfterContingency).toBe(850000);
+    expect(overview.vfx.overCap).toBe(false);
+    expect(overview.vfx.contingencyExceeded).toBe(false);
+    expect(overview.vfx.estimatedShotCount).toBe(1);
+  });
+
+  it("keeps the omitted budget settings when the request is partial", async () => {
+    const repository = createRepository({
+      findProductionBudget: vi.fn(async () => ({
+        vfx_cap: 1500000,
+        vfx_contingency_percent: 10,
+      })),
+      listVfxEstimates: vi.fn(async () => []),
+      listDepartments: vi.fn(async () => []),
+      updateProductionBudget: vi.fn(async () => ({
+        vfx_cap: 2000000,
+        vfx_contingency_percent: 10,
+      })),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateBudget(productionId, { vfxCap: 2000000 });
+
+    expect(repository.updateProductionBudget).toHaveBeenCalledWith(
+      productionId,
+      2000000,
+      10,
+    );
+  });
+
+  it("gates the budget, estimate, and department operations", async () => {
+    const repository = createRepository({
+      findProductionBudget: vi.fn(async () => ({
+        vfx_cap: 1500000,
+        vfx_contingency_percent: 10,
+      })),
+      listVfxEstimates: vi.fn(async () => []),
+      listDepartments: vi.fn(async () => []),
+      setShotVfxEstimate: vi.fn(async () => shotFixture()),
+      createDepartment: vi.fn(async () => departmentFixture()),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.getBudgetOverview(productionId);
+    await service.setShotVfxEstimate(productionId, shotId, {
+      estimatedVfxCost: 120000,
+    });
+    await service.createDepartment(productionId, {
+      name: "VFX",
+      code: "VFX",
+    });
+
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "budgets.read",
+    );
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "budgets.manage",
+    );
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      3,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "budgets.manage",
+    );
+    expect(repository.setShotVfxEstimate).toHaveBeenCalledWith(
+      productionId,
+      shotId,
+      120000,
+    );
+    expect(repository.createDepartment).toHaveBeenCalledWith(productionId, {
+      name: "VFX",
+      code: "VFX",
+      allocatedAmount: 0,
+    });
+  });
+
+  it("merges partial expense updates with the persisted claim", async () => {
+    const current = expenseClaimFixture();
+    const repository = createRepository({
+      findExpenseClaim: vi.fn(async () => current),
+      updateExpenseClaim: vi.fn(async () => current),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateExpenseClaim(productionId, current.id, {
+      amount: 1750,
+    });
+
+    expect(repository.updateExpenseClaim).toHaveBeenCalledWith(
+      productionId,
+      current.id,
+      {
+        departmentId: current.departmentId,
+        category: current.category,
+        description: current.description,
+        amount: 1750,
+        paymentMode: current.paymentMode,
+      },
+    );
+  });
+
+  it("requires the expense capabilities for the claim lifecycle", async () => {
+    const current = expenseClaimFixture();
+    const repository = createRepository({
+      listExpenseClaims: vi.fn(async () => ({ rows: [current], total: 1 })),
+      createExpenseClaim: vi.fn(async () => current),
+      reviewExpenseClaim: vi.fn(async () =>
+        expenseClaimFixture({ status: "APPROVED" }),
+      ),
+      reimburseExpenseClaim: vi.fn(async () =>
+        expenseClaimFixture({ status: "REIMBURSED" }),
+      ),
+      deleteExpenseClaim: vi.fn(async () => current.id),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.listExpenseClaims(productionId, { page: 1, pageSize: 25 });
+    await service.createExpenseClaim(productionId, {
+      departmentId: current.departmentId,
+      category: "Travel",
+      description: "Taxi to the location",
+      amount: 1500,
+      paymentMode: "UPI",
+    });
+    await service.reviewExpenseClaim(productionId, current.id, "approve", {
+      note: "Approved.",
+    });
+    await service.reimburseExpenseClaim(productionId, current.id, {
+      reference: "NEFT-2026-0001",
+    });
+    await service.removeExpenseClaim(productionId, current.id);
+
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "expenses.submit",
+    );
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "expenses.submit",
+    );
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      3,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "expenses.review",
+    );
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      4,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "expenses.review",
+    );
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      5,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "expenses.submit",
+    );
+    expect(repository.reviewExpenseClaim).toHaveBeenCalledWith(
+      productionId,
+      current.id,
+      "approve",
+      "Approved.",
+    );
+    expect(repository.reimburseExpenseClaim).toHaveBeenCalledWith(
+      productionId,
+      current.id,
+      "NEFT-2026-0001",
+    );
   });
 });

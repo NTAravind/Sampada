@@ -1,4 +1,5 @@
 import type {
+  BudgetUpdateRequest,
   CallSheetCreateRequest,
   CallSheetStatus,
   CallSheetUpdateRequest,
@@ -9,14 +10,20 @@ import type {
   CrewDepartment,
   CrewMemberCreateRequest,
   CrewMemberUpdateRequest,
+  DepartmentCreateRequest,
+  DepartmentUpdateRequest,
   EditEntryCreateRequest,
   EditEntryStatus,
   EditEntryUpdateRequest,
+  ExpenseClaimCreateRequest,
+  ExpenseClaimUpdateRequest,
+  ExpensePaymentMode,
   ProductionMethod,
   SceneCreateRequest,
   SceneUpdateRequest,
   ShotCreateRequest,
   ShotUpdateRequest,
+  ShotVfxEstimateRequest,
   ShootingStatus,
   TakeCreateRequest,
   TakeUpdateRequest,
@@ -321,6 +328,74 @@ export function editEntryUpdatePayload(
   values: Record<string, string>,
 ): EditEntryUpdateRequest {
   return editEntryCreatePayload(values);
+}
+
+export function departmentCreatePayload(
+  values: Record<string, string>,
+): DepartmentCreateRequest {
+  return {
+    name: values.name?.trim() ?? "",
+    code: (values.code?.trim() ?? "").toUpperCase(),
+    allocatedAmount: values.allocatedAmount?.trim()
+      ? Number(values.allocatedAmount)
+      : 0,
+  };
+}
+
+export function departmentUpdatePayload(
+  values: Record<string, string>,
+): DepartmentUpdateRequest {
+  const payload: DepartmentUpdateRequest = {
+    name: values.name?.trim() ?? "",
+    code: (values.code?.trim() ?? "").toUpperCase(),
+    allocatedAmount: values.allocatedAmount?.trim()
+      ? Number(values.allocatedAmount)
+      : 0,
+  };
+  return payload;
+}
+
+export function expenseClaimCreatePayload(
+  values: Record<string, string>,
+): ExpenseClaimCreateRequest {
+  return {
+    departmentId: values.departmentId?.trim() ?? "",
+    category: values.category?.trim() ?? "",
+    description: values.description?.trim() ?? "",
+    amount: Number(values.amount ?? 0),
+    paymentMode: (values.paymentMode || "UPI") as ExpensePaymentMode,
+  };
+}
+
+export function expenseClaimUpdatePayload(
+  values: Record<string, string>,
+): ExpenseClaimUpdateRequest {
+  return {
+    departmentId: values.departmentId?.trim() ?? "",
+    category: values.category?.trim() ?? "",
+    description: values.description?.trim() ?? "",
+    amount: Number(values.amount ?? 0),
+    paymentMode: (values.paymentMode || "UPI") as ExpensePaymentMode,
+  };
+}
+
+export function budgetUpdatePayload(
+  values: Record<string, string>,
+): BudgetUpdateRequest {
+  return {
+    vfxCap: Number(values.vfxCap ?? 0),
+    vfxContingencyPercent: Number(values.vfxContingencyPercent ?? 0),
+  };
+}
+
+export function shotVfxEstimatePayload(
+  values: Record<string, string>,
+): ShotVfxEstimateRequest {
+  const raw = values.estimatedVfxCost?.trim();
+  return {
+    estimatedVfxCost:
+      raw === undefined || raw.length === 0 ? null : Number(raw),
+  };
 }
 
 const styles = StyleSheet.create({

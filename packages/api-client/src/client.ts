@@ -3,6 +3,7 @@ import type {
   CastingActorListQuery,
   CrewMemberListQuery,
   EditEntryListQuery,
+  ExpenseClaimListQuery,
   SceneListQuery,
   ShotListQuery,
   TakeListQuery,
@@ -27,13 +28,27 @@ export interface PaginationOptions {
   [key: string]: string | number | undefined;
 }
 
-export type CastingPhotoFile =
+/** A file accepted by the upload endpoints (a browser file or a mobile URI). */
+export type ApiFile =
   | Blob
   | {
       uri: string;
       name?: string;
       type?: string;
     };
+
+export type CastingPhotoFile = ApiFile;
+
+/** Builds the multipart body of the file upload endpoints. */
+function createFileFormData(file: ApiFile, fallbackName: string): FormData {
+  const formData = new FormData();
+  const resolvedFileName =
+    (file && typeof file === "object" && "name" in file
+      ? file.name
+      : undefined) ?? fallbackName;
+  formData.append("file", file as Blob, resolvedFileName);
+  return formData;
+}
 
 export interface DeleteResult {
   id: string;
@@ -521,11 +536,11 @@ export function createSampadaClient(options: SampadaClientOptions) {
         file: CastingPhotoFile,
         fileName?: string,
       ) => {
-        const formData = new FormData();
         const resolvedFileName =
           fileName ??
           ("name" in file ? file.name : undefined) ??
           "casting-photo";
+        const formData = new FormData();
         formData.append("file", file as Blob, resolvedFileName);
 
         return request<ApiSchemas["CastingActorSuccess"]["data"]>(
@@ -678,6 +693,128 @@ export function createSampadaClient(options: SampadaClientOptions) {
       summaryEdl: (productionId: string) =>
         requestText(
           `/productions/${encodeURIComponent(productionId)}/edit-entries/summary.edl`,
+        ),
+    },
+
+    budget: {
+      get: (productionId: string) =>
+        request<ApiSchemas["BudgetOverviewSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/budget`,
+        ),
+      update: (productionId: string, input: ApiSchemas["BudgetUpdate"]) =>
+        request<ApiSchemas["BudgetOverviewSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/budget`,
+          { method: "PATCH", body: input },
+        ),
+      setShotVfxEstimate: (
+        productionId: string,
+        shotId: string,
+        input: ApiSchemas["ShotVfxEstimate"],
+      ) =>
+        request<ApiSchemas["ShotSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/shots/${encodeURIComponent(shotId)}/vfx-estimate`,
+          { method: "PATCH", body: input },
+        ),
+    },
+
+    departments: {
+      list: (productionId: string) =>
+        request<ApiSchemas["DepartmentListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/departments`,
+        ),
+      create: (productionId: string, input: ApiSchemas["DepartmentCreate"]) =>
+        request<ApiSchemas["DepartmentSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/departments`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, departmentId: string) =>
+        request<ApiSchemas["DepartmentSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/departments/${encodeURIComponent(departmentId)}`,
+        ),
+      update: (
+        productionId: string,
+        departmentId: string,
+        input: ApiSchemas["DepartmentUpdate"],
+      ) =>
+        request<ApiSchemas["DepartmentSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/departments/${encodeURIComponent(departmentId)}`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, departmentId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/departments/${encodeURIComponent(departmentId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    expenses: {
+      list: (productionId: string, query: ExpenseClaimListQuery = {}) =>
+        request<ApiSchemas["ExpenseClaimListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/expenses`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["ExpenseClaimCreate"]) =>
+        request<ApiSchemas["ExpenseClaimSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/expenses`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, expenseId: string) =>
+        request<ApiSchemas["ExpenseClaimSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/expenses/${encodeURIComponent(expenseId)}`,
+        ),
+      update: (
+        productionId: string,
+        expenseId: string,
+        input: ApiSchemas["ExpenseClaimUpdate"],
+      ) =>
+        request<ApiSchemas["ExpenseClaimSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/expenses/${encodeURIComponent(expenseId)}`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, expenseId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/expenses/${encodeURIComponent(expenseId)}`,
+          { method: "DELETE" },
+        ),
+      uploadReceipt: (
+        productionId: string,
+        expenseId: string,
+        file: ApiFile,
+        fileName?: string,
+      ) =>
+        request<ApiSchemas["ExpenseClaimSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/expenses/${encodeURIComponent(expenseId)}/receipt`,
+          {
+            method: "POST",
+            body: createFileFormData(file, fileName ?? "expense-receipt"),
+          },
+        ),
+      approve: (
+        productionId: string,
+        expenseId: string,
+        input: ApiSchemas["ExpenseClaimReview"] = {},
+      ) =>
+        request<ApiSchemas["ExpenseClaimSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/expenses/${encodeURIComponent(expenseId)}/approve`,
+          { method: "POST", body: input },
+        ),
+      reject: (
+        productionId: string,
+        expenseId: string,
+        input: ApiSchemas["ExpenseClaimReview"] = {},
+      ) =>
+        request<ApiSchemas["ExpenseClaimSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/expenses/${encodeURIComponent(expenseId)}/reject`,
+          { method: "POST", body: input },
+        ),
+      reimburse: (
+        productionId: string,
+        expenseId: string,
+        input: ApiSchemas["ExpenseClaimReimbursement"],
+      ) =>
+        request<ApiSchemas["ExpenseClaimSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/expenses/${encodeURIComponent(expenseId)}/reimburse`,
+          { method: "POST", body: input },
         ),
     },
 

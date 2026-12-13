@@ -6,6 +6,8 @@ import {
   CREW_DEPARTMENTS,
   CONFIRMATION_STATUSES,
   EDIT_ENTRY_STATUSES,
+  EXPENSE_CLAIM_STATUSES,
+  EXPENSE_PAYMENT_MODES,
   PRODUCTION_METHODS,
   PRODUCTION_ROLES,
   SHOOTING_STATUSES,
@@ -817,6 +819,142 @@ export const editEntryListQuerySchema = phase2PaginationSchema
   })
   .strict();
 
+// Phase 5A — finance -------------------------------------------------------
+
+const moneySchema = z
+  .number()
+  .finite("Amount must be a finite number.")
+  .min(0, "Amount must be zero or greater.")
+  .max(9_999_999_999.99, "Amount is too large.");
+
+const departmentNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Department name must be at least 2 characters.")
+  .max(80, "Department name must be 80 characters or less.");
+
+const departmentCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(
+    /^[A-Z][A-Z0-9_]{1,15}$/,
+    "Department code must start with a letter and use uppercase letters, digits, or underscores.",
+  );
+
+const expenseCategorySchema = z
+  .string()
+  .trim()
+  .min(2, "Expense category must be at least 2 characters.")
+  .max(80, "Expense category must be 80 characters or less.");
+
+const expenseDescriptionSchema = z
+  .string()
+  .trim()
+  .min(2, "Expense description must be at least 2 characters.")
+  .max(2000, "Expense description must be 2000 characters or less.");
+
+export const budgetUpdateSchema = z
+  .object({
+    vfxCap: moneySchema.optional(),
+    vfxContingencyPercent: z
+      .number()
+      .finite("Contingency must be a finite number.")
+      .min(0, "Contingency must be zero or greater.")
+      .max(100, "Contingency must be 100 percent or less.")
+      .optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const shotVfxEstimateSchema = z
+  .object({
+    estimatedVfxCost: moneySchema.nullable().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const departmentCreateSchema = z
+  .object({
+    name: departmentNameSchema,
+    code: departmentCodeSchema,
+    allocatedAmount: moneySchema.optional(),
+  })
+  .strict();
+
+export const departmentUpdateSchema = z
+  .object({
+    name: departmentNameSchema.optional(),
+    code: departmentCodeSchema.optional(),
+    allocatedAmount: moneySchema.optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const expenseClaimCreateSchema = z
+  .object({
+    departmentId: uuidSchema,
+    category: expenseCategorySchema,
+    description: expenseDescriptionSchema,
+    amount: moneySchema.positive("Amount must be greater than zero."),
+    paymentMode: z.enum(EXPENSE_PAYMENT_MODES),
+  })
+  .strict();
+
+export const expenseClaimUpdateSchema = z
+  .object({
+    departmentId: uuidSchema.optional(),
+    category: expenseCategorySchema.optional(),
+    description: expenseDescriptionSchema.optional(),
+    amount: moneySchema
+      .positive("Amount must be greater than zero.")
+      .optional(),
+    paymentMode: z.enum(EXPENSE_PAYMENT_MODES).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const expenseClaimReviewSchema = z
+  .object({
+    note: z
+      .string()
+      .trim()
+      .max(2000, "Review note must be 2000 characters or less.")
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+export const expenseClaimReimbursementSchema = z
+  .object({
+    reference: z
+      .string()
+      .trim()
+      .min(1, "A reimbursement reference is required.")
+      .max(120, "Reimbursement reference must be 120 characters or less."),
+  })
+  .strict();
+
+export const expenseClaimListQuerySchema = phase2PaginationSchema
+  .extend({
+    departmentId: uuidSchema.optional(),
+    status: z.enum(EXPENSE_CLAIM_STATUSES).optional(),
+    mine: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
+    sort: z.enum(["createdAt", "amount", "status"]).optional(),
+  })
+  .strict();
+
 // Type exports
 export type ShotCreateInput = z.infer<typeof shotCreateSchema>;
 export type ShotUpdateInput = z.infer<typeof shotUpdateSchema>;
@@ -827,4 +965,17 @@ export type TakeListQueryInput = z.infer<typeof takeListQuerySchema>;
 export type EditEntryCreateInput = z.infer<typeof editEntryCreateSchema>;
 export type EditEntryUpdateInput = z.infer<typeof editEntryUpdateSchema>;
 export type EditEntryListQueryInput = z.infer<typeof editEntryListQuerySchema>;
+export type BudgetUpdateInput = z.infer<typeof budgetUpdateSchema>;
+export type ShotVfxEstimateInput = z.infer<typeof shotVfxEstimateSchema>;
+export type DepartmentCreateInput = z.infer<typeof departmentCreateSchema>;
+export type DepartmentUpdateInput = z.infer<typeof departmentUpdateSchema>;
+export type ExpenseClaimCreateInput = z.infer<typeof expenseClaimCreateSchema>;
+export type ExpenseClaimUpdateInput = z.infer<typeof expenseClaimUpdateSchema>;
+export type ExpenseClaimReviewInput = z.infer<typeof expenseClaimReviewSchema>;
+export type ExpenseClaimReimbursementInput = z.infer<
+  typeof expenseClaimReimbursementSchema
+>;
+export type ExpenseClaimListQueryInput = z.infer<
+  typeof expenseClaimListQuerySchema
+>;
 export type ShotApprovalInput = z.infer<typeof shotApprovalSchema>;

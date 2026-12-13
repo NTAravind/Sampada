@@ -450,6 +450,47 @@ export type Database = {
           },
         ]
       }
+      departments: {
+        Row: {
+          allocated_amount: number
+          code: string
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+          production_id: string
+          updated_at: string
+        }
+        Insert: {
+          allocated_amount?: number
+          code: string
+          created_at?: string
+          created_by: string
+          id?: string
+          name: string
+          production_id: string
+          updated_at?: string
+        }
+        Update: {
+          allocated_amount?: number
+          code?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          name?: string
+          production_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "departments_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       edit_entries: {
         Row: {
           created_at: string
@@ -529,6 +570,100 @@ export type Database = {
           },
         ]
       }
+      expense_claims: {
+        Row: {
+          amount: number
+          category: string
+          claimant_user_id: string
+          created_at: string
+          department_id: string
+          description: string
+          id: string
+          payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          production_id: string
+          receipt_filename: string | null
+          receipt_mime_type: string | null
+          receipt_path: string | null
+          receipt_size_bytes: number | null
+          reimbursed_at: string | null
+          reimbursed_by: string | null
+          reimbursement_reference: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: Database["public"]["Enums"]["expense_claim_status"]
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          category: string
+          claimant_user_id: string
+          created_at?: string
+          department_id: string
+          description: string
+          id?: string
+          payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          production_id: string
+          receipt_filename?: string | null
+          receipt_mime_type?: string | null
+          receipt_path?: string | null
+          receipt_size_bytes?: number | null
+          reimbursed_at?: string | null
+          reimbursed_by?: string | null
+          reimbursement_reference?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: Database["public"]["Enums"]["expense_claim_status"]
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category?: string
+          claimant_user_id?: string
+          created_at?: string
+          department_id?: string
+          description?: string
+          id?: string
+          payment_mode?: Database["public"]["Enums"]["expense_payment_mode"]
+          production_id?: string
+          receipt_filename?: string | null
+          receipt_mime_type?: string | null
+          receipt_path?: string | null
+          receipt_size_bytes?: number | null
+          reimbursed_at?: string | null
+          reimbursed_by?: string | null
+          reimbursement_reference?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: Database["public"]["Enums"]["expense_claim_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expense_claims_department_id_production_id_fkey"
+            columns: ["department_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "department_budget_totals"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "expense_claims_department_id_production_id_fkey"
+            columns: ["department_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "expense_claims_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invitations: {
         Row: {
           accepted_at: string | null
@@ -580,6 +715,41 @@ export type Database = {
             foreignKeyName: "invitations_production_id_fkey"
             columns: ["production_id"]
             isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_budgets: {
+        Row: {
+          created_at: string
+          id: string
+          production_id: string
+          updated_at: string
+          vfx_cap: number
+          vfx_contingency_percent: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          production_id: string
+          updated_at?: string
+          vfx_cap?: number
+          vfx_contingency_percent?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          production_id?: string
+          updated_at?: string
+          vfx_cap?: number
+          vfx_contingency_percent?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_budgets_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: true
             referencedRelation: "productions"
             referencedColumns: ["id"]
           },
@@ -777,6 +947,7 @@ export type Database = {
           created_at: string
           created_by: string
           description: string
+          estimated_vfx_cost: number | null
           framing: string | null
           id: string
           lens_rig: string | null
@@ -795,6 +966,7 @@ export type Database = {
           created_at?: string
           created_by: string
           description: string
+          estimated_vfx_cost?: number | null
           framing?: string | null
           id?: string
           lens_rig?: string | null
@@ -813,6 +985,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           description?: string
+          estimated_vfx_cost?: number | null
           framing?: string | null
           id?: string
           lens_rig?: string | null
@@ -1094,7 +1267,27 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      department_budget_totals: {
+        Row: {
+          allocated_amount: number | null
+          code: string | null
+          created_at: string | null
+          id: string | null
+          name: string | null
+          production_id: string | null
+          spent_amount: number | null
+          updated_at: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "departments_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       accept_production_invitation: {
@@ -1104,6 +1297,42 @@ export type Database = {
           invitation_id: string
           production_id: string
         }[]
+      }
+      approve_expense_claim: {
+        Args: {
+          new_review_note: string
+          target_expense_id: string
+          target_production_id: string
+        }
+        Returns: {
+          amount: number
+          category: string
+          claimant_user_id: string
+          created_at: string
+          department_id: string
+          description: string
+          id: string
+          payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          production_id: string
+          receipt_filename: string | null
+          receipt_mime_type: string | null
+          receipt_path: string | null
+          receipt_size_bytes: number | null
+          reimbursed_at: string | null
+          reimbursed_by: string | null
+          reimbursement_reference: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: Database["public"]["Enums"]["expense_claim_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "expense_claims"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       approve_shot: {
         Args: {
@@ -1119,6 +1348,7 @@ export type Database = {
           created_at: string
           created_by: string
           description: string
+          estimated_vfx_cost: number | null
           framing: string | null
           id: string
           lens_rig: string | null
@@ -1132,6 +1362,45 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "shots"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      attach_expense_receipt: {
+        Args: {
+          new_receipt_filename: string
+          new_receipt_mime_type: string
+          new_receipt_path: string
+          new_receipt_size_bytes: number
+          target_expense_id: string
+          target_production_id: string
+        }
+        Returns: {
+          amount: number
+          category: string
+          claimant_user_id: string
+          created_at: string
+          department_id: string
+          description: string
+          id: string
+          payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          production_id: string
+          receipt_filename: string | null
+          receipt_mime_type: string | null
+          receipt_path: string | null
+          receipt_size_bytes: number | null
+          reimbursed_at: string | null
+          reimbursed_by: string | null
+          reimbursement_reference: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: Database["public"]["Enums"]["expense_claim_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "expense_claims"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -1261,6 +1530,30 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_department: {
+        Args: {
+          new_allocated_amount: number
+          new_code: string
+          new_name: string
+          target_production_id: string
+        }
+        Returns: {
+          allocated_amount: number
+          code: string
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+          production_id: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "departments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_edit_entry: {
         Args: {
           entry_notes?: string
@@ -1297,6 +1590,45 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "edit_entries"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_expense_claim: {
+        Args: {
+          new_amount: number
+          new_category: string
+          new_description: string
+          new_payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          target_department_id: string
+          target_production_id: string
+        }
+        Returns: {
+          amount: number
+          category: string
+          claimant_user_id: string
+          created_at: string
+          department_id: string
+          description: string
+          id: string
+          payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          production_id: string
+          receipt_filename: string | null
+          receipt_mime_type: string | null
+          receipt_path: string | null
+          receipt_size_bytes: number | null
+          reimbursed_at: string | null
+          reimbursed_by: string | null
+          reimbursement_reference: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: Database["public"]["Enums"]["expense_claim_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "expense_claims"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -1402,6 +1734,7 @@ export type Database = {
           created_at: string
           created_by: string
           description: string
+          estimated_vfx_cost: number | null
           framing: string | null
           id: string
           lens_rig: string | null
@@ -1545,8 +1878,16 @@ export type Database = {
         Args: { target_crew_member_id: string; target_production_id: string }
         Returns: string
       }
+      delete_department: {
+        Args: { target_department_id: string; target_production_id: string }
+        Returns: string
+      }
       delete_edit_entry: {
         Args: { target_entry_id: string; target_production_id: string }
+        Returns: string
+      }
+      delete_expense_claim: {
+        Args: { target_expense_id: string; target_production_id: string }
         Returns: string
       }
       delete_production: {
@@ -1605,9 +1946,113 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      reimburse_expense_claim: {
+        Args: {
+          new_reimbursement_reference: string
+          target_expense_id: string
+          target_production_id: string
+        }
+        Returns: {
+          amount: number
+          category: string
+          claimant_user_id: string
+          created_at: string
+          department_id: string
+          description: string
+          id: string
+          payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          production_id: string
+          receipt_filename: string | null
+          receipt_mime_type: string | null
+          receipt_path: string | null
+          receipt_size_bytes: number | null
+          reimbursed_at: string | null
+          reimbursed_by: string | null
+          reimbursement_reference: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: Database["public"]["Enums"]["expense_claim_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "expense_claims"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      reject_expense_claim: {
+        Args: {
+          new_review_note: string
+          target_expense_id: string
+          target_production_id: string
+        }
+        Returns: {
+          amount: number
+          category: string
+          claimant_user_id: string
+          created_at: string
+          department_id: string
+          description: string
+          id: string
+          payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          production_id: string
+          receipt_filename: string | null
+          receipt_mime_type: string | null
+          receipt_path: string | null
+          receipt_size_bytes: number | null
+          reimbursed_at: string | null
+          reimbursed_by: string | null
+          reimbursement_reference: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: Database["public"]["Enums"]["expense_claim_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "expense_claims"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       remove_production_member: {
         Args: { target_member_id: string; target_production_id: string }
         Returns: string
+      }
+      set_shot_vfx_estimate: {
+        Args: {
+          new_estimated_vfx_cost: number
+          target_production_id: string
+          target_shot_id: string
+        }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          camera_roll_card: string | null
+          continuity_notes: string | null
+          created_at: string
+          created_by: string
+          description: string
+          estimated_vfx_cost: number | null
+          framing: string | null
+          id: string
+          lens_rig: string | null
+          production_id: string
+          production_method: Database["public"]["Enums"]["production_method"]
+          scene_id: string
+          shooting_status: Database["public"]["Enums"]["shooting_status"]
+          shot_number: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "shots"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       update_call_sheet: {
         Args: {
@@ -1805,6 +2250,31 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      update_department: {
+        Args: {
+          new_allocated_amount: number
+          new_code: string
+          new_name: string
+          target_department_id: string
+          target_production_id: string
+        }
+        Returns: {
+          allocated_amount: number
+          code: string
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+          production_id: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "departments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_edit_entry: {
         Args: {
           new_notes: string
@@ -1846,6 +2316,46 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      update_expense_claim: {
+        Args: {
+          new_amount: number
+          new_category: string
+          new_department_id: string
+          new_description: string
+          new_payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          target_expense_id: string
+          target_production_id: string
+        }
+        Returns: {
+          amount: number
+          category: string
+          claimant_user_id: string
+          created_at: string
+          department_id: string
+          description: string
+          id: string
+          payment_mode: Database["public"]["Enums"]["expense_payment_mode"]
+          production_id: string
+          receipt_filename: string | null
+          receipt_mime_type: string | null
+          receipt_path: string | null
+          receipt_size_bytes: number | null
+          reimbursed_at: string | null
+          reimbursed_by: string | null
+          reimbursement_reference: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: Database["public"]["Enums"]["expense_claim_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "expense_claims"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_production: {
         Args: {
           clear_logline?: boolean
@@ -1868,6 +2378,27 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "productions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_production_budget: {
+        Args: {
+          new_vfx_cap: number
+          new_vfx_contingency_percent: number
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          production_id: string
+          updated_at: string
+          vfx_cap: number
+          vfx_contingency_percent: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "production_budgets"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -1948,6 +2479,7 @@ export type Database = {
           created_at: string
           created_by: string
           description: string
+          estimated_vfx_cost: number | null
           framing: string | null
           id: string
           lens_rig: string | null
@@ -2079,6 +2611,8 @@ export type Database = {
         | "PRODUCTION"
         | "MARKETING"
       edit_entry_status: "PENDING" | "SELECTED" | "REJECTED" | "ARCHIVED"
+      expense_claim_status: "PENDING" | "APPROVED" | "REIMBURSED" | "REJECTED"
+      expense_payment_mode: "UPI" | "CASH" | "CARD"
       invitation_status: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED"
       production_method: "PRACTICAL" | "HYBRID" | "FULL_VFX"
       production_role:
@@ -2253,6 +2787,8 @@ export const Constants = {
         "MARKETING",
       ],
       edit_entry_status: ["PENDING", "SELECTED", "REJECTED", "ARCHIVED"],
+      expense_claim_status: ["PENDING", "APPROVED", "REIMBURSED", "REJECTED"],
+      expense_payment_mode: ["UPI", "CASH", "CARD"],
       invitation_status: ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"],
       production_method: ["PRACTICAL", "HYBRID", "FULL_VFX"],
       production_role: [

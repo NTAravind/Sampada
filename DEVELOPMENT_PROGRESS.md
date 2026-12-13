@@ -1,21 +1,23 @@
 # Development Progress
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 
 ## Current phase
 
-**Phase 4 — Editorial Cut List: database, API, database tests, shared client, and web/mobile screens implemented and locally verified.**
+**Phase 5 — Finance and creative. Phase 5A (finance and budgets) is implemented and verified; Phase 5B (moodboard canvas) is the next implementation task.**
 
-The implemented Phase 4 scope is:
+The implemented Phase 5A scope is:
 
-- `edit_entries` scoped by `production_id`, with one entry per shot, an optional selected take, editorial status, notes, cut order, reel, transition, and source/record timecodes;
-- create/read/update/delete RPCs for cut list entries, each capability-gated with `edit.read`/`edit.manage`;
-- `/api/v1` edit-entry routes plus server-generated CSV and CMX3600 EDL summaries;
-- shared typed-client methods, OpenAPI schemas, and web/mobile cut list screens.
+- `production_budgets` scoped by `production_id`, with a VFX cap (default `1500000`) and a VFX contingency percentage (default `10`);
+- `departments` scoped by `production_id`, with a name, a unique uppercase code, and an allocated amount, seeded per production with Camera, Art, Sound, and Marketing;
+- `expense_claims` scoped by `production_id`, with a claimant, department, category, description, amount, payment mode, private receipt metadata, and a `PENDING`/`APPROVED`/`REIMBURSED`/`REJECTED` status;
+- `shots.estimated_vfx_cost`, the per-shot estimate that feeds the VFX sandbox projection;
+- a server-computed VFX sandbox: projected expenditure, remaining budget, remaining budget after contingency, and the over-cap and contingency-exceeded flags, counting only `HYBRID` and `FULL_VFX` shots;
+- capability-gated RPCs, `/api/v1` routes, shared typed-client methods, OpenAPI schemas, private receipt storage, and web/mobile budget and expense screens.
 
-Phase 4 does not add media upload or a timeline editor: the CSV and EDL summaries are generated server-side from the stored cut list.
+Phase 5A is an estimate sandbox, not an accounting ledger: nothing is posted to a bank, no invoice is issued, and no money moves. The departmental budgets track approved and reimbursed claims.
 
-Phase 1, Phase 2, and Phase 3 remain fully implemented as described below.
+Phase 1, Phase 2, Phase 3, and Phase 4 remain fully implemented as described below.
 
 ## Implemented modules
 
@@ -152,12 +154,85 @@ Phase 1, Phase 2, and Phase 3 remain fully implemented as described below.
 - Added seven Phase 4 API integration tests covering isolation, entry CRUD, duplicate and take-mismatch conflicts, summary exports, and deletion.
 - Added service, repository, payload, and summary unit tests.
 
+### Phase 5A — Database and authorization
+
+- Added the `production_budgets` table with one row per production (`vfx_cap` default `1500000`, `vfx_contingency_percent` default `10`).
+- Added the `departments` table with a per-production unique code constrained to `^[A-Z][A-Z0-9_]{1,15}$` and a non-negative allocation.
+- Added the `expense_claims` table with a claimant, a composite `(department_id, production_id)` reference to `departments` (`ON DELETE RESTRICT`), a category, a description, a positive amount, a payment mode, receipt metadata, the review and reimbursement metadata, and a status.
+- Added the `expense_payment_mode` (`UPI`, `CASH`, `CARD`) and `expense_claim_status` (`PENDING`, `APPROVED`, `REIMBURSED`, `REJECTED`) enums.
+- Added `shots.estimated_vfx_cost numeric(12,2)`.
+- Added a production seeding trigger that gives every production its budget row and the four default departments (Camera `CAMERA`, Art `ART`, Sound `SOUND`, and Marketing `MARKETING` at `2000000`). **VFX is deliberately not seeded**: VFX spend is tracked by the per-shot estimates in the sandbox.
+- Extended the single production-delete cleanup path to remove expense claims, then departments, then the production budget. The claims must go first because `expense_claims.department_id` is `ON DELETE RESTRICT`.
+- Added public `security invoker` wrappers over private `security definer` implementations for `update_production_budget`, `set_shot_vfx_estimate`, `create_department`, `update_department`, `delete_department`, `create_expense_claim`, `update_expense_claim`, `attach_expense_receipt`, `approve_expense_claim`, `reject_expense_claim`, `reimburse_expense_claim`, and `delete_expense_claim`, each with a fixed empty `search_path`.
+- The expense-claim transition RPCs raise `object_not_in_prerequisite_state` (`55000`) for an invalid transition, so the API maps it to `409 CONFLICT` rather than to a validation error.
+- Extended the shared TypeScript and PostgreSQL capability matrices with `budgets.read`, `budgets.manage`, `expenses.submit`, and `expenses.review`.
+- `LINE_PRODUCER` holds all four finance capabilities and also gained `shooting.read`, because the budget screen must list the shots of the production to attach a VFX estimate to, and the `shots` RLS policy requires `shooting.read`. No other role's shooting access changed.
+- `CREW_MEMBER` keeps `expenses.submit` only, so it can file a claim without seeing the budget figures or anyone else's claims.
+- Granted `SELECT` only on the three Phase 5 tables, with RLS policies: budgets need `budgets.read`, departments need `budgets.read` or `expenses.submit`, and expense claims need `expenses.review` or claim ownership.
+- Added the `department_budget_totals` view with `security_invoker = true`, so the expense-claim RLS policy stays in force while the view aggregates.
+- Added the private `expense-receipts` Supabase Storage bucket (5 MiB; JPEG, PNG, WebP, PDF) with production-scoped storage policies that derive the production and the claim from the object path.
+- Added the three Phase 5 tables to the `supabase_realtime` publication.
+- Added `20261214092000_phase5_hosted_catchup.sql`, an idempotent replay of the whole Phase 5A delta for the hosted project. All fifteen function bodies it replays are byte-identical to the corresponding definitions in the Phase 5A migrations.
+
+### Phase 5A — API and shared client
+
+- Added budget routes under `/api/v1/productions/{productionId}/budget` (`GET` with `budgets.read`, `PATCH` with `budgets.manage`) and the shot estimate route `/shots/{shotId}/vfx-estimate`.
+- Added department list/create/get/update/delete routes under `/departments`.
+- Added expense-claim list/create/get/update/delete routes under `/expenses`, the multipart `/expenses/{expenseId}/receipt` route, and the `/approve`, `/reject`, and `/reimburse` transition routes.
+- Added `budgetUpdateSchema`, `shotVfxEstimateSchema`, `departmentCreateSchema`, `departmentUpdateSchema`, `expenseClaimCreateSchema`, `expenseClaimUpdateSchema`, `expenseClaimReviewSchema`, `expenseClaimReimbursementSchema`, and `expenseClaimListQuerySchema` to `@sampada/validators`.
+- Added the `Finance` tag, the Phase 5A path items, and the `Budget`/`Department`/`ExpenseClaim` schemas to `docs/openapi.yaml`; regenerated `packages/api-client/src/generated/openapi.ts`.
+- Added the `budget`, `departments`, and `expenses` resource groups to `@sampada/api-client`, plus the `ApiFile` type and the `createFileFormData` helper.
+- Added rate limits (60 create/delete, 120 update per user per minute; 30 receipt uploads) to every Phase 5A mutating route.
+
+### Phase 5A — Web and mobile clients
+
+- Added the web **Budget** screen at `/productions/{productionId}/budget`: the VFX sandbox summary, the cap and contingency editor, the per-shot estimate list, and the departmental budgets.
+- Added the web **Expenses** screen at `/productions/{productionId}/expenses`: the claim list with filters, the submit form, the review and reimburse actions, and the receipt upload.
+- Registered the `budgets.read` and `expenses.submit` navigation items and the corresponding action gating in the web production shell. The two screens are separate routes so a role that can file a claim without reading budgets is still routed somewhere useful.
+- Added the mobile **Budget** and **Expenses** resources: the sandbox summary, the department and estimate cards, and the claim cards with the submit/review/reimburse actions.
+- Added `finance-payloads.ts` with unit tests so the web and mobile clients build the same finance payloads.
+
+### Phase 5A — Tests
+
+- Added 52 pgTAP assertions in `supabase/tests/phase5_finance_workflow.test.sql` covering the schema and enums, the seeded departments, wrapper security attributes, direct-write denial, the capability gates across owner/producer/line-producer/crew/director roles, budget and department CRUD, the expense-claim state machine, receipt metadata, the cleanup order, and publication membership.
+- Added 13 Phase 5A API integration tests covering isolation, the budget overview and update, the shot estimate, the VFX projection, department CRUD, the claim lifecycle, the receipt upload, and the invalid-transition conflict.
+- Added unit tests for the VFX sandbox projection (`budget-summary.test.ts`), the finance service capability gates and partial-update merging, the finance payload builders, and the receipt cleanup on claim deletion.
+
+### Phase 5A — Deployment
+
+- Applied `20261214092000_phase5_hosted_catchup.sql` to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection, in a single transaction, after a `pg_dump` schema-and-data backup.
+- Verified the hosted Phase 5A contract in place: the three tables and two enums, RLS enabled with three policies, the `department_budget_totals` view with `security_invoker`, twelve public wrappers over twelve private implementations, `EXECUTE` granted to `authenticated` on both layers, the private storage helper grants, the private `expense-receipts` bucket with its four storage policies, Realtime publication membership, the capability matrix, and the seeded budget and departments for all ten hosted productions.
+- Exercised the hosted HTTP path end to end: hosted Auth sign-in, production/scene/shot creation, the budget overview, a cap update, a shot VFX estimate, the projection, department creation, an expense claim, a private receipt upload with a signed URL, approve, reimburse, the invalid-transition conflict, the departmental spend projection, and the production cleanup.
+- Removed every verification record afterwards. Hosted operational counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `expense_claims=0`, `receipt objects=0`).
+
 ### Documentation
 
 - Updated `README.md`, `ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `SECURITY.md`, `DEVELOPMENT.md`, and `DEVELOPMENT_PROGRESS.md` for the actual Phase 2, Phase 3, and Phase 4 implementations.
 - Added the tracked `.env.example` with placeholders only.
 
 ## Verification record
+
+The following local checks were run during the Phase 5A implementation and documentation verification pass:
+
+| Check                     | Result                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm typecheck`          | Passed; 6 workspace typecheck tasks successful                                                                                                                      |
+| `pnpm lint`               | Passed; all workspace lint tasks successful with zero warnings                                                                                                      |
+| `pnpm test`               | Passed; 11 web unit test files, 74 tests                                                                                                                            |
+| `pnpm test:integration`   | Passed; 5 integration files, 36 tests against local Supabase Auth and the route handlers (`.env.integration.local`)                                                 |
+| `pnpm db:test`            | Passed; 5 pgTAP files, 251 assertions total                                                                                                                         |
+| `pnpm build`              | Passed; Next.js production build (including `/productions/[productionId]/budget` and `/expenses`) and Expo web export                                               |
+| `pnpm format:check`       | Passed; all matched files use Prettier code style                                                                                                                   |
+| `supabase db lint`        | Passed; no schema errors on the local database                                                                                                                      |
+| `supabase db advisors`    | Passed; no local issues reported                                                                                                                                    |
+| `git diff --check`        | Passed                                                                                                                                                              |
+| Hosted Phase 5A migration | Applied to `musvexzjhqhbjvanpaus` over the Postgres connection after a `pg_dump` schema-and-data backup; verified in place with a CRUD and capability round trip    |
+| `pnpm test:e2e`           | Passed; 8 Playwright browser tests against the local stack and a production build of the web app                                                                    |
+| Hosted HTTP smoke test    | Passed; hosted Auth sign-in → hosted PostgREST → `/api/v1` production, scene, shot, budget, estimate, department, expense, receipt, approve, reimburse, and cleanup |
+
+The Phase 5A hosted verification confirmed, against the live hosted database: the three Phase 5 tables with RLS enabled and their three policies, the `department_budget_totals` view with `security_invoker = true`, twelve public `security invoker` wrappers over twelve private `security definer` implementations with `search_path = ''`, `EXECUTE` granted to `authenticated` on both layers, the private storage helper grants, the private `expense-receipts` bucket with its four storage policies, Realtime publication membership, the extended capability matrix (`LINE_PRODUCER` holds the finance capabilities and `shooting.read`, `CREW_MEMBER` holds `expenses.submit` only), and the seeded budget row and four departments for every hosted production. The hosted HTTP smoke test then exercised the full hosted path with a production build of `apps/web` started against the hosted project: hosted Auth sign-in (`POST /auth/v1/token`), the `/api/v1` routes for production, scene, and shot creation, the budget overview, a cap update, a shot VFX estimate, the VFX projection, department creation, an expense claim, a private receipt upload that returned a signed URL, approve, reimburse, the invalid-transition conflict (`409 CONFLICT`), the departmental spend projection, and the production cleanup. Every verification record was removed afterwards, so hosted operational row counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `expense_claims=0`, `receipt objects=0`).
+
+Two defects were found and fixed during the Phase 5A work. First, the storage upload failed with `permission denied for function can_access_expense_storage`: the private storage helper was revoked from `PUBLIC` and `anon` but never re-granted to `authenticated`, and the same gap broke the Phase 2 casting-photo upload. Second, an expense-claim transition conflict was surfaced as a `400 VALIDATION_ERROR` because the RPCs raised `check_violation` for a state that the current status does not allow; they now raise `object_not_in_prerequisite_state` (`55000`), which the API maps to `409 CONFLICT`.
 
 The following local checks were run during the Phase 4 implementation and documentation verification pass:
 
@@ -197,19 +272,22 @@ Hosted advisors were also read for project `musvexzjhqhbjvanpaus`: security show
 
 ## Client/UI status
 
-| Surface                             | Implemented                                                        | Verification / implementation status                                                                         |
-| ----------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| Phase 1 web workflows               | Sign-in, productions, members, roles, invitations                  | Browser E2E covers sign-up and production creation; member and invitation flows are untested                 |
-| Phase 1 mobile workflows            | Sign-in, secure session, production selection                      | Code-level checks only; native-device behavior was not run                                                   |
-| Phase 2 backend/API/database/client | Database, API, service/repository, and shared client               | Local unit, integration, database, type, lint, and build checks; hosted Phase 3 contract verified in place   |
-| Phase 2 web management screens      | Role-aware shell and CRUD flows for all Phase 2 resources          | Browser E2E covers crew and task creation; typecheck, lint, and build pass                                   |
-| Phase 2 mobile management screens   | Production hub and list/create/edit/delete resource flows          | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                |
-| Phase 3 backend/API/database/client | Shots/takes/approval database, API, service/repository, and client | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified |
-| Phase 3 web shooting screen         | Shot list/filter/form, take panel, approval action                 | Browser E2E covers shot creation, take recording, approval, and status filtering                             |
-| Phase 3 mobile shooting screen      | Shot list/form, nested takes, approval action                      | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                |
-| Phase 4 backend/API/database/client | Cut list database, API, service/repository, summaries, and client  | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified |
-| Phase 4 web cut list screen         | Entry list/filter/form, status edits, deletion                     | Browser E2E covers entry creation, status update, status filtering, and deletion                             |
-| Phase 4 mobile cut list screen      | Entry list/form and entry CRUD                                     | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                |
+| Surface                                    | Implemented                                                                        | Verification / implementation status                                                                                   |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Phase 1 web workflows                      | Sign-in, productions, members, roles, invitations                                  | Browser E2E covers sign-up and production creation; member and invitation flows are untested                           |
+| Phase 1 mobile workflows                   | Sign-in, secure session, production selection                                      | Code-level checks only; native-device behavior was not run                                                             |
+| Phase 2 backend/API/database/client        | Database, API, service/repository, and shared client                               | Local unit, integration, database, type, lint, and build checks; hosted Phase 3 contract verified in place             |
+| Phase 2 web management screens             | Role-aware shell and CRUD flows for all Phase 2 resources                          | Browser E2E covers crew and task creation; typecheck, lint, and build pass                                             |
+| Phase 2 mobile management screens          | Production hub and list/create/edit/delete resource flows                          | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                          |
+| Phase 3 backend/API/database/client        | Shots/takes/approval database, API, service/repository, and client                 | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified           |
+| Phase 3 web shooting screen                | Shot list/filter/form, take panel, approval action                                 | Browser E2E covers shot creation, take recording, approval, and status filtering                                       |
+| Phase 3 mobile shooting screen             | Shot list/form, nested takes, approval action                                      | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                          |
+| Phase 4 backend/API/database/client        | Cut list database, API, service/repository, summaries, and client                  | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified           |
+| Phase 4 web cut list screen                | Entry list/filter/form, status edits, deletion                                     | Browser E2E covers entry creation, status update, status filtering, and deletion                                       |
+| Phase 4 mobile cut list screen             | Entry list/form and entry CRUD                                                     | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                          |
+| Phase 5A backend/API/database/client       | Budget/department/expense database, API, service/repository, and client            | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified           |
+| Phase 5A web budget and expense screens    | VFX sandbox, shot estimates, departmental budgets, claim lifecycle, receipt upload | Browser E2E covers the projection, the cap update, the shot estimate, the departmental budget, and the claim lifecycle |
+| Phase 5A mobile budget and expense screens | Sandbox summary, department/estimate/claim cards                                   | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                          |
 
 Both clients invoke the same `@sampada/api-client` methods. The web client supports full nested call-sheet relationship editing; the compact mobile forms expose core call-sheet fields and copy/duplicate existing call sheets. The mobile shot form resolves a scene by typing its scene number because no picker component exists.
 
@@ -275,32 +353,60 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 - [ ] Native-device behavior is verified.
 - [ ] Transactional invitation email is configured and verified.
 
+### Phase 5A backend/API
+
+- [x] Every production has a VFX cap, a contingency percentage, and the four seeded departments.
+- [x] The VFX sandbox projects only the hybrid and full-VFX shots and reports the over-cap and contingency-exceeded flags.
+- [x] A shot carries a VFX estimate that is written through a budget-scoped RPC.
+- [x] Departmental budgets support CRUD with a unique per-production code.
+- [x] Expense claims support submission, editing, and deletion while `PENDING`, and the `PENDING` → `APPROVED` → `REIMBURSED` / `REJECTED` lifecycle.
+- [x] Only the claimant can edit or delete their own claim; an invalid transition returns `409 CONFLICT`.
+- [x] Reads require `budgets.read`/`expenses.submit` and writes require `budgets.manage`/`expenses.review`.
+- [x] Receipts are stored privately and served through short-lived signed URLs.
+- [x] Finance mutations are transactional and audited (`production_budget.*`, `shot.vfx_estimate_updated`, `department.*`, `expense_claim.*`).
+- [x] The OpenAPI contract, generated types, and shared client cover the Phase 5A routes.
+- [x] Web and mobile expose the budgets and expenses through the shared client.
+
+### Phase 5A UI and deployment
+
+- [x] The web budget screen implements the VFX sandbox, the cap editor, the shot estimates, and the departmental budgets.
+- [x] The web expense screen implements the claim list, submission, review, reimbursement, and the receipt upload.
+- [x] The mobile budget and expense resources implement the same flows.
+- [x] Browser E2E covers the Phase 1-5A web workflows.
+- [x] Hosted Phase 5A catch-up SQL is applied and the hosted database contract is verified.
+- [x] Hosted Auth and API flows are verified end to end over HTTP for the finance workflow, with cleanup.
+- [ ] Native-device behavior is verified.
+- [ ] Transactional invitation email is configured and verified.
+
 ## Pending work
 
 ### Next client task
 
-1. Extend the browser suite to casting photo upload, call-sheet duplication, and invitation acceptance.
-2. Verify the mobile flows on a physical iOS and Android device.
-3. Add richer mobile relationship pickers and native casting-photo selection when those platform interactions are validated on-device.
+1. Implement Phase 5B — the moodboard canvas: `moodboards`/`moodboard_cards` tables, pan/zoom (55–150%), drag, snap-to-grid, image/text/colour-swatch cards, and a persisted layout.
+2. Extend the browser suite to casting photo upload, call-sheet duplication, and invitation acceptance.
+3. Verify the mobile flows on a physical iOS and Android device.
+4. Add richer mobile relationship pickers and native casting-photo selection when those platform interactions are validated on-device.
 
 ### Later phases
 
-- Phase 5: VFX/department budgets, expenses, receipts, moodboard canvas.
-- Phase 6: channels, messages, threads, notifications, Expo push notifications (and Realtime subscriptions for `shots`/`takes`/`edit_entries`).
+- Phase 5B: moodboard canvas.
+- Phase 6: channels, messages, threads, notifications, Expo push notifications (and Realtime subscriptions for `shots`/`takes`/`edit_entries`/`expense_claims`).
 - Phase 7: storage abstraction, R2, Google Drive, and general signed upload/download workflows.
 - Phase 8: production security/performance review, monitoring, backup/recovery, deployment.
 
 ## Known issues and limitations
 
 1. **Invitation email is not implemented.** No email provider credentials or selected provider are configured. The authorized inviter receives the token and acceptance URL directly. This is intentionally documented, not presented as email delivery.
-2. **The hosted project is not CLI-managed.** `20261213093000_phase3_hosted_catchup.sql`, `20261213100000_phase3_private_grants.sql`, and `20261213120000_phase4_hosted_catchup.sql` were applied to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection after a `pg_dump` schema-and-data backup, and the hosted database contract was verified in place (signatures, `security invoker`/`security definer` split, execute grants, approval idempotency, consolidated cleanup, and a CRUD plus capability-denial round trip). The hosted project has no Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL rather than `supabase db push`. The hosted publishable key in `apps/web/.env.local` was stale (auth requests returned `401 Invalid API key`) and was replaced with the currently enabled key.
+2. **The hosted project is not CLI-managed.** `20261213093000_phase3_hosted_catchup.sql`, `20261213100000_phase3_private_grants.sql`, `20261213120000_phase4_hosted_catchup.sql`, and `20261214092000_phase5_hosted_catchup.sql` were applied to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection after a `pg_dump` schema-and-data backup, and the hosted database contract was verified in place (signatures, `security invoker`/`security definer` split, execute grants, capability matrix, and a CRUD plus capability-denial round trip). The hosted project has no Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL rather than `supabase db push`. The hosted publishable key in `apps/web/.env.local` was stale (auth requests returned `401 Invalid API key`) and was replaced with the currently enabled key.
 3. **Rate limiting is process-local.** It is not suitable as a distributed production limiter without shared storage.
-4. **Browser E2E is limited to the core workflows.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, and the editorial cut list. Casting photo upload, call-sheet duplication, invitation acceptance, and mobile flows are not covered by browser tests yet.
+4. **Browser E2E is limited to the core workflows.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the editorial cut list, and the Phase 5A budget and expense flows. Casting photo upload, call-sheet duplication, invitation acceptance, and mobile flows are not covered by browser tests yet.
 5. **No native-device test run was performed.** Mobile typecheck, lint, unit checks, and Expo web export are not native-device verification.
-6. **Browser coverage is partial and native-device behavior is unverified.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, and the cut list. Casting photo upload, call-sheet duplication, invitation acceptance, and all native-device flows remain untested.
-7. **External media providers are deferred.** Casting photos use private Supabase Storage; R2 and Google Drive are not configured or implemented. Shot clip filenames are metadata only.
-8. **No Realtime client subscriptions.** `shots`, `takes`, `edit_entries`, and `production_events` are published, but no application code subscribes yet.
+6. **Browser coverage is partial and native-device behavior is unverified.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the cut list, and the finance workflow. Casting photo upload, call-sheet duplication, invitation acceptance, and all native-device flows remain untested.
+7. **External media providers are deferred.** Casting photos and expense receipts use private Supabase Storage; R2 and Google Drive are not configured or implemented. Shot clip filenames are metadata only.
+8. **No Realtime client subscriptions.** `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, and `production_events` are published, but no application code subscribes yet.
 9. **Hosted Auth hardening is untouched.** Leaked-password protection is disabled on the hosted project; enabling it is a dashboard setting, not a repository change.
+10. **Deleting a production does not delete its storage objects.** The casting photos and expense receipts stay in their private buckets, unreachable because the storage policies resolve the production from the object path and the production no longer exists, but they are still billed storage. Deleting an expense claim does remove its receipt. The same gap already existed for casting photos in Phase 2; fixing it for both buckets requires an app-level or service-role cleanup path that does not exist yet.
+11. **The VFX sandbox is an estimate sandbox, not an accounting ledger.** It projects persisted per-shot estimates against a cap. It does not book, post, or settle money, and it has no notion of invoices, vendors, or payment runs.
 
 ## Architectural decisions
 
@@ -318,6 +424,10 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 - Cut list entries carry `production_id` directly, are unique per shot, and validate their optional take reference inside the database transaction.
 - CSV and EDL summaries are generated server-side from the stored cut order so the handoff files match the editor's view.
 - Casting photos use a private Supabase Storage bucket and short-lived signed URLs.
+- Expense receipts use a second private Supabase Storage bucket and short-lived signed URLs, because a receipt is financial evidence.
+- The VFX sandbox projects persisted per-shot estimates; it never books, posts, or settles money.
+- Financial read, financial management, claim submission, and claim review are four separate capabilities.
+- The budget and expense screens are separate navigation entries so a role that can file a claim without reading budgets is still routed somewhere useful.
 - Audit/event history survives production deletion.
 - Shared packages export TypeScript source.
 - `docs/openapi.yaml` is the contract source and generated client types are committed.
@@ -325,18 +435,19 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 
 ## Required external credentials
 
-| Integration                          | Status                                  | Requirement                                                                                               |
-| ------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Hosted Supabase project              | Reachable; Phase 4 applied and verified | Keep the hosted schema in sync as reviewed SQL and re-run the hosted HTTP smoke test after schema changes |
-| Transactional email provider         | Unconfigured                            | Provider selection, account, sender/domain, API credentials                                               |
-| Cloudflare R2                        | Deferred to Phase 7                     | Account ID, bucket, endpoint, access/secret keys                                                          |
-| Google Drive OAuth                   | Deferred to Phase 7                     | OAuth client ID/secret and redirect configuration                                                         |
-| Production monitoring/error tracking | Deferred to Phase 8                     | Vendor selection and project credentials                                                                  |
+| Integration                          | Status                                   | Requirement                                                                                               |
+| ------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Hosted Supabase project              | Reachable; Phase 5A applied and verified | Keep the hosted schema in sync as reviewed SQL and re-run the hosted HTTP smoke test after schema changes |
+| Transactional email provider         | Unconfigured                             | Provider selection, account, sender/domain, API credentials                                               |
+| Cloudflare R2                        | Deferred to Phase 7                      | Account ID, bucket, endpoint, access/secret keys                                                          |
+| Google Drive OAuth                   | Deferred to Phase 7                      | OAuth client ID/secret and redirect configuration                                                         |
+| Production monitoring/error tracking | Deferred to Phase 8                      | Vendor selection and project credentials                                                                  |
 
 ## Next implementation tasks
 
 1. Keep all changes uncommitted unless the repository owner explicitly requests a commit.
-2. Re-run the hosted HTTP smoke test (hosted Auth → hosted PostgREST → `/api/v1`) after any further hosted schema change.
-3. Extend browser E2E coverage to casting, call sheets, and invitations.
-4. Verify the mobile flows on physical iOS and Android devices.
-5. Keep browser, native-device, and hosted checks explicitly blocked until they are actually run.
+2. Implement Phase 5B — the moodboard canvas.
+3. Re-run the hosted HTTP smoke test (hosted Auth → hosted PostgREST → `/api/v1`) after any further hosted schema change.
+4. Extend browser E2E coverage to casting, call sheets, and invitations.
+5. Verify the mobile flows on physical iOS and Android devices.
+6. Keep browser, native-device, and hosted checks explicitly blocked until they are actually run.

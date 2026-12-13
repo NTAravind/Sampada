@@ -58,7 +58,7 @@ pnpm db:stop
 pnpm db:reset
 ```
 
-`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, the Phase 3 shooting workflow, and the Phase 4 editorial cut list), and applies `supabase/seed.sql`.
+`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, the Phase 3 shooting workflow, the Phase 4 editorial cut list, and the Phase 5A finance domain), and applies `supabase/seed.sql`.
 
 Check status, logs, schema health, and migration drift:
 
@@ -100,8 +100,9 @@ The repository currently contains:
 - the complete Phase 2 `/api/v1` production-management backend;
 - the complete Phase 3 `/api/v1` shooting-workflow backend (shots, takes, approval);
 - the complete Phase 4 `/api/v1` editorial cut-list backend (entries, CSV and EDL summaries);
-- Phase 2, Phase 3, and Phase 4 methods in the shared `@sampada/api-client`;
-- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, shooting, and the editorial cut list.
+- the complete Phase 5A `/api/v1` finance backend (budget sandbox, shot VFX estimates, departmental budgets, expense claims, private receipts);
+- Phase 2, Phase 3, Phase 4, and Phase 5A methods in the shared `@sampada/api-client`;
+- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, shooting, the editorial cut list, budgets, and expenses.
 
 The screens use the same client methods as other API consumers. Browser E2E is covered locally by the Playwright suite; physical-device verification remains outstanding.
 
@@ -139,9 +140,11 @@ Current unit coverage includes:
 - API rate limiting;
 - production-management service partial-update and broad-or-assigned capability behavior;
 - production-management repository lookup, null mapping, and duplicate-override behavior;
-- cut list payload building, timecode/reel/transition validation, and CSV/CMX3600 EDL summary generation.
+- cut list payload building, timecode/reel/transition validation, and CSV/CMX3600 EDL summary generation;
+- the VFX budget sandbox projection (which shot methods contribute, contingency handling, and the over-cap flags);
+- the finance payload builders and the expense-claim receipt cleanup on deletion.
 
-The Phase 2/Phase 3/Phase 4 production-management module has focused unit tests across its service, repository, payload, and summary files, covering partial-update merging, capability gating, RPC argument construction, and summary formatting.
+The Phase 2/Phase 3/Phase 4/Phase 5A production-management module has focused unit tests across its service, repository, payload, and summary files, covering partial-update merging, capability gating, RPC argument construction, and summary formatting.
 
 ### Database tests
 
@@ -157,6 +160,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - Phase 2 schema/default categories and constraints;
 - Phase 3 `shots`/`takes` schema, enums, capability gates, approval idempotency, and cleanup order;
 - Phase 4 `edit_entries` schema, enum, capability gates, duplicate/take-mismatch conflicts, and cleanup order;
+- Phase 5A `production_budgets`/`departments`/`expense_claims` schema, both enums, the seeded departments, capability gates, the expense-claim state machine, receipt metadata, and the cleanup order that removes claims before departments;
 - `security invoker` public wrappers and `security definer` private implementations;
 - direct-write denial;
 - crew self-scope and availability ownership;
@@ -165,7 +169,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - planning-scene ownership and cross-production reference rejection;
 - nested call-sheet replacement, duplication, conflicts, and transactional audit/event writes.
 
-The current local run covers four SQL files with 199 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
+The current local run covers five SQL files with 251 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
 
 ### API integration tests
 
@@ -217,7 +221,9 @@ The suite covers:
 - sign-up and production workspace creation (Phase 1);
 - crew member and task creation (Phase 2);
 - shot creation, take recording, approval, and status filtering (Phase 3);
-- cut list entry creation, editorial status updates, status filtering, and deletion (Phase 4).
+- cut list entry creation, editorial status updates, status filtering, and deletion (Phase 4);
+- the VFX budget projection, cap update, shot estimate, and departmental budget creation (Phase 5A);
+- the expense-claim lifecycle from submission through approval and reimbursement (Phase 5A).
 
 ### Phase 2
 
@@ -247,7 +253,17 @@ The suite covers:
 - take from another shot rejected as a conflict;
 - status filtering and CSV/EDL summary downloads.
 
-The suite contains 23 focused tests across the Phase 1, Phase 2, Phase 3, and Phase 4 files.
+### Phase 5A
+
+- authentication and production isolation for budgets, departments, and expense claims;
+- budget overview, cap update, and shot VFX estimate;
+- the projected VFX spend counting only the hybrid and full-VFX shots;
+- department CRUD and the duplicate-code conflict;
+- expense-claim submission, editing, and the private receipt upload with a signed URL;
+- the approve, reimburse, and reject transitions, and the invalid-transition conflict;
+- the departmental spend projection after a claim is approved.
+
+The suite contains 36 focused tests across the Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5A files.
 
 The suite cleans up created productions. Local Auth users created by the test remain in the local Auth schema; `db:reset` removes them.
 
@@ -346,7 +362,7 @@ pnpm --filter @sampada/mobile build
 
 The mobile app uses the same API base URL and Supabase publishable key as web. Its persisted Supabase session is stored in Expo SecureStore, not AsyncStorage.
 
-The mobile app exposes Phase 2, Phase 3, and Phase 4 production-management resource screens (including the **Shooting** and **Edit** resources) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
+The mobile app exposes Phase 2, Phase 3, Phase 4, and Phase 5A production-management resource screens (including the **Shooting**, **Edit**, **Budget**, and **Expenses** resources) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
 
 ## Troubleshooting
 

@@ -2,13 +2,14 @@
 
 ## Scope
 
-This document describes the implemented Phase 1 foundation, Phase 2 production-management system, Phase 3 shooting workflow, and Phase 4 editorial cut list:
+This document describes the implemented Phase 1 foundation, Phase 2 production-management system, Phase 3 shooting workflow, Phase 4 editorial cut list, and Phase 5A finance domain:
 
 - Phase 1 owns identity, productions, memberships, invitations, audit history, and the shared API foundation.
 - Phase 2 adds crew, task categories/tasks, casting with private photos, planning-only scenes, and call sheets.
 - Phase 3 adds the shooting workflow: `shots` under a planning scene, `takes` per shot, and shot approval against a take.
 - Phase 4 adds the editorial cut list: one `edit_entries` row per shot, optionally referencing one of that shot's takes, plus server-generated CSV and CMX3600 EDL summaries.
-- The web and mobile applications expose production-scoped Phase 2, Phase 3, and Phase 4 management workflows through the shared typed client.
+- Phase 5A adds the finance domain: a per-production VFX budget, a per-shot VFX estimate that feeds a projected-spend sandbox, production-scoped departmental budgets, and expense claims with private receipts.
+- The web and mobile applications expose production-scoped Phase 2, Phase 3, Phase 4, and Phase 5A management workflows through the shared typed client.
 - Realtime production workflows are outside the current scope; the `scenes` tables remain planning metadata used by call sheets and now also anchor shots.
 
 ## Principles
@@ -18,7 +19,7 @@ This document describes the implemented Phase 1 foundation, Phase 2 production-m
 3. **Production isolation.** Every production-owned query and mutation is scoped to one production.
 4. **Database-enforced boundaries.** RLS protects direct Data API access in addition to service checks.
 5. **One shared client.** Request construction, response unwrapping, timeouts, and typed errors live in `packages/api-client`.
-6. **Audited transitions.** Production, membership, Phase 2, Phase 3, and Phase 4 mutations write audit and event records in the same database transaction as the state change.
+6. **Audited transitions.** Production, membership, Phase 2, Phase 3, Phase 4, and Phase 5A mutations write audit and event records in the same database transaction as the state change.
 7. **Small reversible choices.** Missing external services are explicitly marked unconfigured rather than replaced with fake behavior.
 
 ## System context
@@ -44,8 +45,9 @@ Supabase Auth issues access tokens. Clients send those tokens as `Authorization:
 - Phase 2 production-management routes, service, repository, and unit/integration tests.
 - Phase 3 shots/takes routes, service, repository, and unit/integration tests.
 - Phase 4 edit-entry routes, service, repository, summary generators, and unit/integration tests.
+- Phase 5A budget, department, and expense routes, service, repository, VFX sandbox calculator, and unit/integration tests.
 
-The web application has production/member/invitation screens plus production-scoped crew, task, casting, planning-scene, call-sheet, shooting (shots/takes), and editorial cut list management screens.
+The web application has production/member/invitation screens plus production-scoped crew, task, casting, planning-scene, call-sheet, shooting (shots/takes), editorial cut list, budget, and expense management screens.
 
 ### `apps/mobile`
 
@@ -54,13 +56,13 @@ The web application has production/member/invitation screens plus production-sco
 - TanStack Query for API state.
 - The same `@sampada/api-client` package used by web.
 
-The mobile application has sign-in and production-selection workflows plus production-hub management screens for crew, tasks, casting, planning scenes, call sheets, shooting (shots/takes), and the editorial cut list, all through the shared client.
+The mobile application has sign-in and production-selection workflows plus production-hub management screens for crew, tasks, casting, planning scenes, call sheets, shooting (shots/takes), the editorial cut list, budgets, and expenses, all through the shared client.
 
 ### Shared packages
 
 - `@sampada/types`: DTOs, roles, statuses, and the centralized role-to-capability map.
 - `@sampada/validators`: Zod schemas shared by clients and API request parsing.
-- `@sampada/api-client`: typed client generated from the OpenAPI contract, with handwritten Phase 1, Phase 2, Phase 3, and Phase 4 resource methods.
+- `@sampada/api-client`: typed client generated from the OpenAPI contract, with handwritten Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5A resource methods.
 - `@sampada/design-tokens`: shared colors, typography, spacing, and CSS tokens.
 - `@sampada/config`: shared TypeScript configuration.
 
@@ -98,18 +100,18 @@ Route handlers do not accept a caller-provided user ID, role, membership, or pro
 
 Roles are production-specific. A user can have different roles in different productions.
 
-| Role                       | Authority relevant to implemented modules                                                                                                     |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OWNER`                    | All capabilities in the shared map, including every implemented management capability                                                         |
-| `PRODUCER`                 | All capabilities in the shared map except production deletion                                                                                 |
-| `DIRECTOR`                 | Broad crew/casting/task/scene/schedule/shooting reads; manage casting, tasks, scenes, schedules, shots/takes, and the cut list; approve shots |
-| `FIRST_ASSISTANT_DIRECTOR` | Manage crew and availability; broad task, scene, schedule, and shot/take management; approve shots; read casting and the cut list             |
-| `EDITOR`                   | Broad crew, casting, task, scene, schedule, and shooting reads; read and manage the cut list                                                  |
-| `DOP`, `CAMERA`, `DIT`     | Broad crew, task, scene, schedule, and shooting reads; manage shots and takes; the DIT also reads the cut list                                |
-| `LINE_PRODUCER`            | Broad crew, task, scene, and schedule reads; no management writes                                                                             |
-| `CREW_MEMBER`              | Read own linked crew profile; read assigned tasks/categories and assigned call sheets; update own availability                                |
+| Role                       | Authority relevant to implemented modules                                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OWNER`                    | All capabilities in the shared map, including every implemented management capability                                                                   |
+| `PRODUCER`                 | All capabilities in the shared map except production deletion                                                                                           |
+| `DIRECTOR`                 | Broad crew/casting/task/scene/schedule/shooting reads; manage casting, tasks, scenes, schedules, shots/takes, and the cut list; approve shots           |
+| `FIRST_ASSISTANT_DIRECTOR` | Manage crew and availability; broad task, scene, schedule, and shot/take management; approve shots; read casting and the cut list                       |
+| `EDITOR`                   | Broad crew, casting, task, scene, schedule, and shooting reads; read and manage the cut list                                                            |
+| `DOP`, `CAMERA`, `DIT`     | Broad crew, task, scene, schedule, and shooting reads; manage shots and takes; the DIT also reads the cut list                                          |
+| `LINE_PRODUCER`            | Broad crew, task, scene, and schedule reads; read shots; read and manage the VFX and departmental budgets; submit, review, and reimburse expense claims |
+| `CREW_MEMBER`              | Read own linked crew profile; read assigned tasks/categories and assigned call sheets; update own availability; submit and read own expense claims      |
 
-The complete capability map is in `packages/types/src/index.ts` and is mirrored by PostgreSQL helper `private.role_has_capability`. The map reserves some later-phase capability names; the Phase 3 shooting capabilities (`shooting.read`, `shooting.manage`, `shots.approve`) and the Phase 4 cut-list capabilities (`edit.read`, `edit.manage`) now have corresponding routes and entities. Remaining reserved names have no routes or entities yet. UI capability checks are only presentation aids; API services and database functions are authoritative.
+The complete capability map is in `packages/types/src/index.ts` and is mirrored by PostgreSQL helper `private.role_has_capability`. The map reserves some later-phase capability names; the Phase 3 shooting capabilities (`shooting.read`, `shooting.manage`, `shots.approve`), the Phase 4 cut-list capabilities (`edit.read`, `edit.manage`), and the Phase 5A finance capabilities (`budgets.read`, `budgets.manage`, `expenses.submit`, `expenses.review`) now have corresponding routes and entities. Remaining reserved names have no routes or entities yet. UI capability checks are only presentation aids; API services and database functions are authoritative.
 
 ### Broad and assigned scope are separate
 
@@ -127,8 +129,8 @@ The service layer accepts either the broad or assigned capability for task/categ
 
 ## Production isolation
 
-- `productions`, `production_members`, `invitations`, and all Phase 2, Phase 3, and Phase 4 tables carry `production_id`.
-- Phase 2, Phase 3, and Phase 4 child foreign keys include `(id, production_id)` composite keys, preventing links to resources in another production.
+- `productions`, `production_members`, `invitations`, and all Phase 2, Phase 3, Phase 4, and Phase 5A tables carry `production_id`.
+- Phase 2, Phase 3, Phase 4, and Phase 5A child foreign keys include `(id, production_id)` composite keys, preventing links to resources in another production.
 - Service and repository queries filter by `production_id`.
 - RLS policies use membership, capability, and assignment helpers rather than client-supplied roles.
 - Missing or inaccessible production resources return `404` to avoid disclosing another production's existence.
@@ -146,7 +148,7 @@ Direct authenticated writes to production-management tables are revoked. Public 
 - update the parent and replace child rows atomically where applicable;
 - write the audit row and production event in the same transaction.
 
-Phase 2 uses this split for crew, task category, task, casting, casting photo metadata, planning scene, and call-sheet mutations, including call-sheet duplication. Phase 3 uses the same split for shot create/update/delete, take create/update/delete, and shot approval. Phase 4 uses it for cut list entry create/update/delete. The private implementations use a fixed empty `search_path` and qualified object names.
+Phase 2 uses this split for crew, task category, task, casting, casting photo metadata, planning scene, and call-sheet mutations, including call-sheet duplication. Phase 3 uses the same split for shot create/update/delete, take create/update/delete, and shot approval. Phase 4 uses it for cut list entry create/update/delete. Phase 5A uses it for the budget update, shot VFX estimate, department CRUD, and the whole expense-claim lifecycle. The private implementations use a fixed empty `search_path` and qualified object names.
 
 ## Domain boundaries
 
@@ -204,6 +206,8 @@ Phase 3 writes audit/event actions for shot and take create/update/delete operat
 
 Phase 4 writes audit/event actions for cut list entry create/update/delete operations (`edit_entry.created`, `edit_entry.updated`, `edit_entry.deleted`) through the same private audit writer in the same transaction as the state change.
 
+Phase 5A writes audit/event actions for budget and VFX estimate updates (`production_budget.updated`, `shot.vfx_estimate_updated`), department create/update/delete, and the whole expense-claim lifecycle (`expense_claim.created`, `.updated`, `.receipt_updated`, `.approved`, `.rejected`, `.reimbursed`, `.deleted`).
+
 ## Error model
 
 All API errors use:
@@ -241,3 +245,6 @@ pnpm typecheck
 6. **Phase 2 is API-first.** The backend and typed client are complete before visible management screens are added.
 7. **Planning scenes stay separate from shooting records.** Scenes are planning metadata; `shots` reference a scene and own `takes`, and approval is recorded on the shot rather than the scene.
 8. **The four-color design system is strict.** Shared tokens contain only black, graphite, grey, and white, with white used at varying opacity for hierarchy.
+9. **The VFX sandbox is an estimate sandbox, not a ledger.** It projects persisted per-shot estimates against a cap; it never books, posts, or settles money. Departmental budgets track approved and reimbursed claims.
+10. **Financial visibility and financial management are separate capabilities.** `budgets.read` sees the figures, `budgets.manage` changes them, `expenses.submit` files a claim, and `expenses.review` approves and reimburses. A crew member can file a claim without seeing the budget.
+11. **Finance lives behind its own production-scoped routes.** The budget and expense screens are separate navigation entries so a role that can file a claim without reading budgets is still routed somewhere useful.

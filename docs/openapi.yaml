@@ -28,6 +28,7 @@ tags:
   - name: Shots
   - name: Takes
   - name: Edit
+  - name: Finance
   - name: Call Sheets
 security:
   - bearerAuth: []
@@ -1616,6 +1617,491 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /productions/{productionId}/budget:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Finance]
+      summary: Get the budget overview
+      description: Requires the budgets.read capability. The VFX sandbox projects the persisted shot estimates against the production's VFX cap and the departmental budgets report the persisted allocations and approved spending.
+      responses:
+        "200":
+          description: Budget overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetOverviewSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    patch:
+      tags: [Finance]
+      summary: Update the VFX budget settings
+      description: Requires the budgets.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BudgetUpdate"
+      responses:
+        "200":
+          description: Budget overview updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetOverviewSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/shots/{shotId}/vfx-estimate:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: shotId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Finance]
+      summary: Set the VFX estimate of a shot
+      description: Requires the budgets.manage capability. An explicit null clears the estimate.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShotVfxEstimate"
+      responses:
+        "200":
+          description: Shot updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShotSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/departments:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Finance]
+      summary: List departmental budgets
+      description: Requires the budgets.read capability.
+      responses:
+        "200":
+          description: Departmental budgets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DepartmentListSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Finance]
+      summary: Create a departmental budget
+      description: Requires the budgets.manage capability. The department code must be unique within the production.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepartmentCreate"
+      responses:
+        "201":
+          description: Departmental budget created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DepartmentSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/departments/{departmentId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: departmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Finance]
+      summary: Get a departmental budget
+      description: Requires the budgets.read capability.
+      responses:
+        "200":
+          description: Departmental budget details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DepartmentSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Finance]
+      summary: Update a departmental budget
+      description: Requires the budgets.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepartmentUpdate"
+      responses:
+        "200":
+          description: Departmental budget updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DepartmentSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Finance]
+      summary: Delete a departmental budget
+      description: Requires the budgets.manage capability. A department with expense claims cannot be deleted.
+      responses:
+        "200":
+          description: Departmental budget deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/expenses:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Finance]
+      summary: List expense claims
+      description: Requires the expenses.submit capability. Reviewers see every claim; other members see their own claims.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: departmentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ExpenseClaimStatus"
+        - name: mine
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [createdAt, amount, status]
+      responses:
+        "200":
+          description: Paginated expense claims
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseClaimListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Finance]
+      summary: Submit an expense claim
+      description: Requires the expenses.submit capability. The department must belong to the production.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseClaimCreate"
+      responses:
+        "201":
+          description: Expense claim submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseClaimSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/expenses/{expenseId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: expenseId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Finance]
+      summary: Get an expense claim
+      description: Requires the expenses.submit capability.
+      responses:
+        "200":
+          description: Expense claim details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseClaimSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Finance]
+      summary: Update a pending expense claim
+      description: Requires the expenses.submit capability. Only the claimant can edit a pending claim.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseClaimUpdate"
+      responses:
+        "200":
+          description: Expense claim updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseClaimSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Finance]
+      summary: Delete a pending expense claim
+      description: Requires the expenses.submit capability. Only the claimant can delete a pending claim.
+      responses:
+        "200":
+          description: Expense claim deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/expenses/{expenseId}/receipt:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: expenseId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Finance]
+      summary: Upload the receipt of an expense claim
+      description: Requires the expenses.submit capability. The receipt is stored privately and only the claimant can attach one to a pending claim.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Receipt attached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseClaimSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/expenses/{expenseId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: expenseId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Finance]
+      summary: Approve an expense claim
+      description: Requires the expenses.review capability. Only pending claims can be approved.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseClaimReview"
+      responses:
+        "200":
+          description: Expense claim approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseClaimSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/expenses/{expenseId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: expenseId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Finance]
+      summary: Reject an expense claim
+      description: Requires the expenses.review capability. Only pending claims can be rejected.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseClaimReview"
+      responses:
+        "200":
+          description: Expense claim rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseClaimSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/expenses/{expenseId}/reimburse:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: expenseId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Finance]
+      summary: Mark an expense claim as reimbursed
+      description: Requires the expenses.review capability. Only approved claims can be reimbursed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseClaimReimbursement"
+      responses:
+        "200":
+          description: Expense claim reimbursed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseClaimSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /productions/{productionId}/call-sheets:
     parameters:
       - $ref: "#/components/parameters/ProductionId"
@@ -2766,6 +3252,7 @@ components:
           shootingStatus,
           approvedBy,
           approvedAt,
+          estimatedVfxCost,
           createdBy,
           createdAt,
           updatedAt,
@@ -2802,6 +3289,10 @@ components:
         approvedAt:
           type: [string, "null"]
           format: date-time
+        estimatedVfxCost:
+          type: [number, "null"]
+          minimum: 0
+          description: Estimated VFX cost of the shot. Estimates are financial data, so they are written with the budget capability.
         createdBy:
           type: string
           format: uuid
@@ -3936,6 +4427,364 @@ components:
                 $ref: "#/components/schemas/EditEntry"
             pageInfo:
               $ref: "#/components/schemas/PageInfo"
+    BudgetOverviewSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/BudgetOverview"
+    DepartmentSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Department"
+    DepartmentListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Department"
+    ExpenseClaimSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/ExpenseClaim"
+    ExpenseClaimListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/ExpenseClaim"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    BudgetOverview:
+      type: object
+      additionalProperties: false
+      required: [productionId, vfx, departments]
+      properties:
+        productionId:
+          type: string
+          format: uuid
+        vfx:
+          $ref: "#/components/schemas/VfxBudgetSummary"
+        departments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Department"
+    VfxBudgetSummary:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          cap,
+          contingencyPercent,
+          contingencyAmount,
+          projectedExpenditure,
+          remaining,
+          remainingAfterContingency,
+          overCap,
+          contingencyExceeded,
+          estimatedShotCount,
+          byMethod,
+        ]
+      properties:
+        cap:
+          type: number
+          minimum: 0
+        contingencyPercent:
+          type: number
+          minimum: 0
+          maximum: 100
+        contingencyAmount:
+          type: number
+        projectedExpenditure:
+          type: number
+          description: Sum of the persisted estimates of the hybrid and full-VFX shots. Estimates are not actual expenses.
+        remaining:
+          type: number
+        remainingAfterContingency:
+          type: number
+        overCap:
+          type: boolean
+        contingencyExceeded:
+          type: boolean
+        estimatedShotCount:
+          type: integer
+          minimum: 0
+        byMethod:
+          type: array
+          items:
+            $ref: "#/components/schemas/VfxMethodBreakdown"
+    VfxMethodBreakdown:
+      type: object
+      additionalProperties: false
+      required: [method, shotCount, estimatedAmount]
+      properties:
+        method:
+          $ref: "#/components/schemas/ProductionMethod"
+        shotCount:
+          type: integer
+          minimum: 0
+        estimatedAmount:
+          type: number
+    BudgetUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        vfxCap:
+          type: number
+          minimum: 0
+        vfxContingencyPercent:
+          type: number
+          minimum: 0
+          maximum: 100
+    ShotVfxEstimate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        estimatedVfxCost:
+          type: [number, "null"]
+          minimum: 0
+    Department:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          name,
+          code,
+          allocatedAmount,
+          spentAmount,
+          remainingAmount,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        code:
+          type: string
+        allocatedAmount:
+          type: number
+        spentAmount:
+          type: number
+          description: Sum of the approved and reimbursed expense claims of the department.
+        remainingAmount:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    DepartmentCreate:
+      type: object
+      additionalProperties: false
+      required: [name, code]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        code:
+          type: string
+          pattern: "^[A-Z][A-Z0-9_]{1,15}$"
+        allocatedAmount:
+          type: number
+          minimum: 0
+    DepartmentUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        code:
+          type: string
+          pattern: "^[A-Z][A-Z0-9_]{1,15}$"
+        allocatedAmount:
+          type: number
+          minimum: 0
+    ExpensePaymentMode:
+      type: string
+      enum: [UPI, CASH, CARD]
+    ExpenseClaimStatus:
+      type: string
+      enum: [PENDING, APPROVED, REIMBURSED, REJECTED]
+    ExpenseClaim:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          claimantUserId,
+          claimantName,
+          departmentId,
+          departmentName,
+          category,
+          description,
+          amount,
+          paymentMode,
+          status,
+          receiptFilename,
+          receiptMimeType,
+          receiptSizeBytes,
+          receiptUrl,
+          reviewNote,
+          reviewedAt,
+          reimbursementReference,
+          reimbursedAt,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        claimantUserId:
+          type: string
+          format: uuid
+        claimantName:
+          type: [string, "null"]
+        departmentId:
+          type: string
+          format: uuid
+        departmentName:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+        amount:
+          type: number
+        paymentMode:
+          $ref: "#/components/schemas/ExpensePaymentMode"
+        status:
+          $ref: "#/components/schemas/ExpenseClaimStatus"
+        receiptFilename:
+          type: [string, "null"]
+        receiptMimeType:
+          type: [string, "null"]
+        receiptSizeBytes:
+          type: [integer, "null"]
+        receiptUrl:
+          type: [string, "null"]
+          description: Short-lived signed URL of the private receipt.
+        reviewNote:
+          type: [string, "null"]
+        reviewedAt:
+          type: [string, "null"]
+          format: date-time
+        reimbursementReference:
+          type: [string, "null"]
+        reimbursedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ExpenseClaimCreate:
+      type: object
+      additionalProperties: false
+      required: [departmentId, category, description, amount, paymentMode]
+      properties:
+        departmentId:
+          type: string
+          format: uuid
+        category:
+          type: string
+          minLength: 2
+          maxLength: 80
+        description:
+          type: string
+          minLength: 2
+          maxLength: 2000
+        amount:
+          type: number
+          exclusiveMinimum: 0
+        paymentMode:
+          $ref: "#/components/schemas/ExpensePaymentMode"
+    ExpenseClaimUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        departmentId:
+          type: string
+          format: uuid
+        category:
+          type: string
+          minLength: 2
+          maxLength: 80
+        description:
+          type: string
+          minLength: 2
+          maxLength: 2000
+        amount:
+          type: number
+          exclusiveMinimum: 0
+        paymentMode:
+          $ref: "#/components/schemas/ExpensePaymentMode"
+    ExpenseClaimReview:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: [string, "null"]
+          maxLength: 2000
+    ExpenseClaimReimbursement:
+      type: object
+      additionalProperties: false
+      required: [reference]
+      properties:
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 120
     CallSheetSuccess:
       type: object
       additionalProperties: false

@@ -1,10 +1,14 @@
 import "server-only";
 
 import type {
+  BudgetOverviewDto,
   CallSheetDto,
   CastingActorDto,
   CrewMemberDto,
+  DepartmentDto,
   EditEntryDto,
+  ExpenseClaimDto,
+  ExpenseReceiptMimeType,
   PaginatedResponse,
   SceneDto,
   ShotApprovalValues,
@@ -17,6 +21,7 @@ import type {
 } from "@sampada/types";
 import type { EditEntryValues } from "@sampada/types";
 import type {
+  BudgetUpdateInput,
   CallSheetCreateInput,
   CallSheetDuplicateInput,
   CallSheetUpdateInput,
@@ -28,9 +33,16 @@ import type {
   CrewMemberListQueryInput,
   CrewMemberUpdateInput,
   CallSheetListQueryInput,
+  DepartmentCreateInput,
+  DepartmentUpdateInput,
   EditEntryCreateInput,
   EditEntryListQueryInput,
   EditEntryUpdateInput,
+  ExpenseClaimCreateInput,
+  ExpenseClaimListQueryInput,
+  ExpenseClaimReviewInput,
+  ExpenseClaimReimbursementInput,
+  ExpenseClaimUpdateInput,
   SceneCreateInput,
   SceneListQueryInput,
   SceneUpdateInput,
@@ -38,6 +50,7 @@ import type {
   ShotCreateInput,
   ShotListQueryInput,
   ShotUpdateInput,
+  ShotVfxEstimateInput,
   TaskCategoryCreateInput,
   TaskCategoryListQueryInput,
   TaskCategoryUpdateInput,
@@ -65,6 +78,7 @@ import {
   type CastingActorListOptions,
   type CrewMemberListOptions,
   type EditEntryListOptions,
+  type ExpenseClaimListOptions,
   type SceneListOptions,
   type ShotListOptions,
   type TakeListOptions,
@@ -72,6 +86,7 @@ import {
   type TaskListOptions,
 } from "./repository";
 import { buildEditEntryCsv, buildEditEntryEdl } from "./edit-summary";
+import { buildVfxBudgetSummary } from "./budget-summary";
 
 function pageInfo(page: number, pageSize: number, total: number) {
   return {
@@ -419,6 +434,110 @@ export interface ProductionManagementRepositoryContract {
     productionId: string,
     entryId: string,
   ): Promise<string | null>;
+  findProductionBudget(productionId: string): Promise<{
+    vfx_cap: number;
+    vfx_contingency_percent: number;
+  } | null>;
+  updateProductionBudget(
+    productionId: string,
+    vfxCap: number,
+    vfxContingencyPercent: number,
+  ): Promise<{
+    vfx_cap: number;
+    vfx_contingency_percent: number;
+  } | null>;
+  listVfxEstimates(productionId: string): Promise<
+    Array<{
+      shotId: string;
+      shotNumber: string;
+      productionMethod: Database["public"]["Enums"]["production_method"];
+      estimatedVfxCost: number | null;
+    }>
+  >;
+  setShotVfxEstimate(
+    productionId: string,
+    shotId: string,
+    estimatedVfxCost: number | null,
+  ): Promise<ShotDto | null>;
+  listDepartments(productionId: string): Promise<DepartmentDto[]>;
+  findDepartment(
+    productionId: string,
+    departmentId: string,
+  ): Promise<DepartmentDto | null>;
+  createDepartment(
+    productionId: string,
+    values: { name: string; code: string; allocatedAmount: number },
+  ): Promise<DepartmentDto | null>;
+  updateDepartment(
+    productionId: string,
+    departmentId: string,
+    values: { name: string; code: string; allocatedAmount: number },
+  ): Promise<DepartmentDto | null>;
+  deleteDepartment(
+    productionId: string,
+    departmentId: string,
+  ): Promise<string | null>;
+  listExpenseClaims(
+    productionId: string,
+    options: ExpenseClaimListOptions,
+  ): Promise<{ rows: ExpenseClaimDto[]; total: number }>;
+  findExpenseClaim(
+    productionId: string,
+    expenseId: string,
+  ): Promise<ExpenseClaimDto | null>;
+  createExpenseClaim(
+    productionId: string,
+    values: {
+      departmentId: string;
+      category: string;
+      description: string;
+      amount: number;
+      paymentMode: ExpenseClaimDto["paymentMode"];
+    },
+  ): Promise<ExpenseClaimDto | null>;
+  updateExpenseClaim(
+    productionId: string,
+    expenseId: string,
+    values: {
+      departmentId: string;
+      category: string;
+      description: string;
+      amount: number;
+      paymentMode: ExpenseClaimDto["paymentMode"];
+    },
+  ): Promise<ExpenseClaimDto | null>;
+  attachExpenseReceipt(
+    productionId: string,
+    expenseId: string,
+    receipt: {
+      path: string;
+      filename: string | null;
+      mimeType: ExpenseReceiptMimeType;
+      sizeBytes: number;
+    },
+  ): Promise<ExpenseClaimDto | null>;
+  reviewExpenseClaim(
+    productionId: string,
+    expenseId: string,
+    action: "approve" | "reject",
+    note: string | null,
+  ): Promise<ExpenseClaimDto | null>;
+  reimburseExpenseClaim(
+    productionId: string,
+    expenseId: string,
+    reference: string,
+  ): Promise<ExpenseClaimDto | null>;
+  deleteExpenseClaim(
+    productionId: string,
+    expenseId: string,
+  ): Promise<string | null>;
+  uploadExpenseReceipt(
+    productionId: string,
+    expenseId: string,
+    bytes: Uint8Array,
+    filename: string | null,
+    mimeType: ExpenseReceiptMimeType,
+  ): Promise<ExpenseClaimDto | null>;
 }
 
 export class ProductionManagementService {
@@ -2026,6 +2145,481 @@ export class ProductionManagementService {
           body: buildEditEntryEdl(entries),
         };
       },
+    );
+  }
+
+  // Phase 5A — finance -------------------------------------------------------
+
+  /**
+   * The budget overview: the VFX sandbox projection and the departmental
+   * budgets. Both are calculated from persisted rows, never from client
+   * input.
+   */
+  async getBudgetOverview(productionId: string): Promise<BudgetOverviewDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "budgets.read",
+    );
+    return this.withDatabaseError(
+      "The budget could not be loaded.",
+      async () => {
+        const [budget, estimates, departments] = await Promise.all([
+          this.repository.findProductionBudget(productionId),
+          this.repository.listVfxEstimates(productionId),
+          this.repository.listDepartments(productionId),
+        ]);
+
+        const vfx = buildVfxBudgetSummary(
+          {
+            vfxCap: Number(budget?.vfx_cap ?? 0),
+            vfxContingencyPercent: Number(budget?.vfx_contingency_percent ?? 0),
+          },
+          estimates.map((estimate) => ({
+            productionMethod: estimate.productionMethod,
+            estimatedVfxCost: estimate.estimatedVfxCost,
+          })),
+        );
+
+        return { productionId, vfx, departments };
+      },
+    );
+  }
+
+  async updateBudget(
+    productionId: string,
+    input: BudgetUpdateInput,
+  ): Promise<BudgetOverviewDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "budgets.manage",
+    );
+    const current = await this.getBudgetOverview(productionId);
+    return this.withDatabaseError(
+      "The budget could not be updated.",
+      async () => {
+        const updated = await this.repository.updateProductionBudget(
+          productionId,
+          input.vfxCap ?? current.vfx.cap,
+          input.vfxContingencyPercent ?? current.vfx.contingencyPercent,
+        );
+        if (!updated) {
+          throw notFound("The production budget was not found.");
+        }
+        return this.getBudgetOverview(productionId);
+      },
+    );
+  }
+
+  /**
+   * Stores the VFX estimate of a shot. Estimates are financial data, so this
+   * uses the budget capability rather than the shooting capability.
+   */
+  async setShotVfxEstimate(
+    productionId: string,
+    shotId: string,
+    input: ShotVfxEstimateInput,
+  ): Promise<ShotDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "budgets.manage",
+    );
+    return this.withDatabaseError(
+      "The VFX estimate could not be saved.",
+      async () => {
+        const shot = await this.repository.setShotVfxEstimate(
+          productionId,
+          shotId,
+          input.estimatedVfxCost ?? null,
+        );
+        if (!shot) {
+          throw notFound("The shot was not found.");
+        }
+        return shot;
+      },
+    );
+  }
+
+  async listDepartments(productionId: string): Promise<DepartmentDto[]> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "budgets.read",
+    );
+    return this.withDatabaseError(
+      "The departments could not be loaded.",
+      async () => this.repository.listDepartments(productionId),
+    );
+  }
+
+  async getDepartment(
+    productionId: string,
+    departmentId: string,
+  ): Promise<DepartmentDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "budgets.read",
+    );
+    return this.withDatabaseError(
+      "The department could not be loaded.",
+      async () => {
+        const department = await this.repository.findDepartment(
+          productionId,
+          departmentId,
+        );
+        if (!department) {
+          throw notFound("The department was not found.");
+        }
+        return department;
+      },
+    );
+  }
+
+  async createDepartment(
+    productionId: string,
+    input: DepartmentCreateInput,
+  ): Promise<DepartmentDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "budgets.manage",
+    );
+    return this.withDatabaseError(
+      "The department could not be created.",
+      async () => {
+        const department = await this.repository.createDepartment(
+          productionId,
+          {
+            name: input.name,
+            code: input.code,
+            allocatedAmount: input.allocatedAmount ?? 0,
+          },
+        );
+        if (!department) {
+          throw notFound("The department was not found.");
+        }
+        return department;
+      },
+      "This production already has a department with that code.",
+    );
+  }
+
+  async updateDepartment(
+    productionId: string,
+    departmentId: string,
+    input: DepartmentUpdateInput,
+  ): Promise<DepartmentDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "budgets.manage",
+    );
+    const current = await this.repository.findDepartment(
+      productionId,
+      departmentId,
+    );
+    if (!current) {
+      throw notFound("The department was not found.");
+    }
+    return this.withDatabaseError(
+      "The department could not be updated.",
+      async () => {
+        const department = await this.repository.updateDepartment(
+          productionId,
+          departmentId,
+          {
+            name: input.name ?? current.name,
+            code: input.code ?? current.code,
+            allocatedAmount: input.allocatedAmount ?? current.allocatedAmount,
+          },
+        );
+        if (!department) {
+          throw notFound("The department was not found.");
+        }
+        return department;
+      },
+      "This production already has a department with that code.",
+    );
+  }
+
+  async removeDepartment(
+    productionId: string,
+    departmentId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "budgets.manage",
+    );
+    return this.withDatabaseError(
+      "The department could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteDepartment(
+          productionId,
+          departmentId,
+        );
+        if (!id) {
+          throw notFound("The department was not found.");
+        }
+        return { id };
+      },
+      "This department still has expense claims and cannot be deleted.",
+    );
+  }
+
+  async listExpenseClaims(
+    productionId: string,
+    input: ExpenseClaimListQueryInput,
+  ): Promise<PaginatedResponse<ExpenseClaimDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "expenses.submit",
+    );
+    return this.withDatabaseError(
+      "The expense claims could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listExpenseClaims(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.departmentId ? { departmentId: input.departmentId } : {}),
+            ...(input.status ? { status: input.status } : {}),
+            ...(input.mine !== undefined ? { mine: input.mine } : {}),
+            claimantUserId: this.userId,
+            ...(input.sort ? { sort: input.sort } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  async getExpenseClaim(
+    productionId: string,
+    expenseId: string,
+  ): Promise<ExpenseClaimDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "expenses.submit",
+    );
+    return this.withDatabaseError(
+      "The expense claim could not be loaded.",
+      async () => {
+        const claim = await this.repository.findExpenseClaim(
+          productionId,
+          expenseId,
+        );
+        if (!claim) {
+          throw notFound("The expense claim was not found.");
+        }
+        return claim;
+      },
+    );
+  }
+
+  async createExpenseClaim(
+    productionId: string,
+    input: ExpenseClaimCreateInput,
+  ): Promise<ExpenseClaimDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "expenses.submit",
+    );
+    return this.withDatabaseError(
+      "The expense claim could not be created.",
+      async () => {
+        const claim = await this.repository.createExpenseClaim(productionId, {
+          departmentId: input.departmentId,
+          category: input.category,
+          description: input.description,
+          amount: input.amount,
+          paymentMode: input.paymentMode,
+        });
+        if (!claim) {
+          throw notFound("The expense claim was not found.");
+        }
+        return claim;
+      },
+      undefined,
+      "The selected department does not exist in this production.",
+    );
+  }
+
+  async updateExpenseClaim(
+    productionId: string,
+    expenseId: string,
+    input: ExpenseClaimUpdateInput,
+  ): Promise<ExpenseClaimDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "expenses.submit",
+    );
+    const current = await this.repository.findExpenseClaim(
+      productionId,
+      expenseId,
+    );
+    if (!current) {
+      throw notFound("The expense claim was not found.");
+    }
+    return this.withDatabaseError(
+      "The expense claim could not be updated.",
+      async () => {
+        const claim = await this.repository.updateExpenseClaim(
+          productionId,
+          expenseId,
+          {
+            departmentId: input.departmentId ?? current.departmentId,
+            category: input.category ?? current.category,
+            description: input.description ?? current.description,
+            amount: input.amount ?? current.amount,
+            paymentMode: input.paymentMode ?? current.paymentMode,
+          },
+        );
+        if (!claim) {
+          throw notFound("The expense claim was not found.");
+        }
+        return claim;
+      },
+      "Only pending expense claims can be edited.",
+      "The selected department does not exist in this production.",
+    );
+  }
+
+  async reviewExpenseClaim(
+    productionId: string,
+    expenseId: string,
+    action: "approve" | "reject",
+    input: ExpenseClaimReviewInput,
+  ): Promise<ExpenseClaimDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "expenses.review",
+    );
+    return this.withDatabaseError(
+      "The expense claim could not be reviewed.",
+      async () => {
+        const claim = await this.repository.reviewExpenseClaim(
+          productionId,
+          expenseId,
+          action,
+          input.note ?? null,
+        );
+        if (!claim) {
+          throw notFound("The expense claim was not found.");
+        }
+        return claim;
+      },
+      "Only pending expense claims can be reviewed.",
+    );
+  }
+
+  async reimburseExpenseClaim(
+    productionId: string,
+    expenseId: string,
+    input: ExpenseClaimReimbursementInput,
+  ): Promise<ExpenseClaimDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "expenses.review",
+    );
+    return this.withDatabaseError(
+      "The expense claim could not be reimbursed.",
+      async () => {
+        const claim = await this.repository.reimburseExpenseClaim(
+          productionId,
+          expenseId,
+          input.reference,
+        );
+        if (!claim) {
+          throw notFound("The expense claim was not found.");
+        }
+        return claim;
+      },
+      "Only approved expense claims can be reimbursed.",
+    );
+  }
+
+  async uploadExpenseReceipt(
+    productionId: string,
+    expenseId: string,
+    file: File,
+  ): Promise<ExpenseClaimDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "expenses.submit",
+    );
+    return this.withDatabaseError(
+      "The expense receipt could not be saved.",
+      async () => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const claim = await this.repository.uploadExpenseReceipt(
+          productionId,
+          expenseId,
+          bytes,
+          file.name || null,
+          file.type as ExpenseReceiptMimeType,
+        );
+        if (!claim) {
+          throw notFound("The expense claim was not found.");
+        }
+        return claim;
+      },
+      "Receipts can only be attached to pending expense claims.",
+    );
+  }
+
+  async removeExpenseClaim(
+    productionId: string,
+    expenseId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "expenses.submit",
+    );
+    return this.withDatabaseError(
+      "The expense claim could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteExpenseClaim(
+          productionId,
+          expenseId,
+        );
+        if (!id) {
+          throw notFound("The expense claim was not found.");
+        }
+        return { id };
+      },
+      "Only pending expense claims can be deleted.",
     );
   }
 

@@ -39,6 +39,7 @@ export const PRODUCTION_CAPABILITIES = [
   "shots.approve",
   "edit.read",
   "edit.manage",
+  "budgets.read",
   "budgets.manage",
   "expenses.submit",
   "expenses.review",
@@ -159,7 +160,10 @@ export const PRODUCTION_ROLE_CAPABILITIES: Readonly<
     "scenes.read",
     "schedules.read",
     "schedules.assigned.read",
+    "shooting.read",
+    "budgets.read",
     "budgets.manage",
+    "expenses.submit",
     "expenses.review",
   ],
   CREW_MEMBER: [
@@ -810,6 +814,12 @@ export interface ShotDto {
   shootingStatus: ShootingStatus;
   approvedBy: string | null;
   approvedAt: string | null;
+  /**
+   * The estimated VFX cost of the shot. Estimates are financial data, so
+   * they are written through the budget-scoped RPC rather than the shooting
+   * RPCs.
+   */
+  estimatedVfxCost: number | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -1013,10 +1023,167 @@ export interface ShotListQuery {
   sort?: "shotNumber" | "shootingStatus" | "createdAt" | "updatedAt";
 }
 
-export interface TakeListQuery {
+export type TakeListQuery = {
   page?: number;
   pageSize?: number;
   shotId?: string;
   isFinal?: boolean;
   sort?: "takeNumber" | "isFinal" | "createdAt" | "updatedAt";
+};
+
+// Phase 5A — finance -------------------------------------------------------
+
+export const EXPENSE_PAYMENT_MODES = ["UPI", "CASH", "CARD"] as const;
+
+export type ExpensePaymentMode = (typeof EXPENSE_PAYMENT_MODES)[number];
+
+export const EXPENSE_CLAIM_STATUSES = [
+  "PENDING",
+  "APPROVED",
+  "REIMBURSED",
+  "REJECTED",
+] as const;
+
+export type ExpenseClaimStatus = (typeof EXPENSE_CLAIM_STATUSES)[number];
+
+export const EXPENSE_RECEIPT_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+] as const;
+
+export type ExpenseReceiptMimeType =
+  (typeof EXPENSE_RECEIPT_MIME_TYPES)[number];
+
+export const EXPENSE_RECEIPT_MAX_SIZE_BYTES = 5 * 1024 * 1024;
+
+export const EXPENSE_RECEIPT_BUCKET = "expense-receipts";
+
+/** The initial VFX cap from the product spec (INR 15,00,000). */
+export const DEFAULT_VFX_BUDGET_CAP = 1_500_000;
+
+/** The initial campaign/marketing cap from the product spec (INR 20,00,000). */
+export const DEFAULT_MARKETING_BUDGET_ALLOCATION = 2_000_000;
+
+export interface DepartmentDto {
+  id: string;
+  productionId: string;
+  name: string;
+  code: string;
+  allocatedAmount: number;
+  spentAmount: number;
+  remainingAmount: number;
+  createdAt: string;
+  updatedAt: string;
 }
+
+export interface DepartmentCreateRequest {
+  name: string;
+  code: string;
+  allocatedAmount?: number;
+}
+
+export interface DepartmentUpdateRequest {
+  name?: string;
+  code?: string;
+  allocatedAmount?: number;
+}
+
+export interface ExpenseClaimDto {
+  id: string;
+  productionId: string;
+  claimantUserId: string;
+  claimantName: string | null;
+  departmentId: string;
+  departmentName: string;
+  category: string;
+  description: string;
+  amount: number;
+  paymentMode: ExpensePaymentMode;
+  status: ExpenseClaimStatus;
+  receiptFilename: string | null;
+  receiptMimeType: string | null;
+  receiptSizeBytes: number | null;
+  receiptUrl: string | null;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  reimbursementReference: string | null;
+  reimbursedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpenseClaimCreateRequest {
+  departmentId: string;
+  category: string;
+  description: string;
+  amount: number;
+  paymentMode: ExpensePaymentMode;
+}
+
+export interface ExpenseClaimUpdateRequest {
+  departmentId?: string;
+  category?: string;
+  description?: string;
+  amount?: number;
+  paymentMode?: ExpensePaymentMode;
+}
+
+export interface ExpenseClaimReviewRequest {
+  note?: string | null;
+}
+
+export interface ExpenseClaimReimbursementRequest {
+  reference: string;
+}
+
+export interface ExpenseClaimListQuery {
+  page?: number;
+  pageSize?: number;
+  departmentId?: string;
+  status?: ExpenseClaimStatus;
+  mine?: boolean;
+  sort?: "createdAt" | "amount" | "status";
+}
+
+export interface VfxMethodBreakdownDto {
+  method: ProductionMethod;
+  shotCount: number;
+  estimatedAmount: number;
+}
+
+/**
+ * The VFX sandbox projects the persisted shot estimates against the
+ * production's VFX cap. Estimates are not actual expenses.
+ */
+export interface VfxBudgetSummaryDto {
+  cap: number;
+  contingencyPercent: number;
+  contingencyAmount: number;
+  projectedExpenditure: number;
+  remaining: number;
+  remainingAfterContingency: number;
+  overCap: boolean;
+  contingencyExceeded: boolean;
+  estimatedShotCount: number;
+  byMethod: VfxMethodBreakdownDto[];
+}
+
+export interface BudgetOverviewDto {
+  productionId: string;
+  vfx: VfxBudgetSummaryDto;
+  departments: DepartmentDto[];
+}
+
+export interface BudgetUpdateRequest {
+  vfxCap?: number;
+  vfxContingencyPercent?: number;
+}
+
+export interface ShotVfxEstimateRequest {
+  estimatedVfxCost?: number | null;
+}
+
+export type DepartmentListResponse = PaginatedResponse<DepartmentDto>;
+export type ExpenseClaimListResponse = PaginatedResponse<ExpenseClaimDto>;

@@ -369,4 +369,79 @@ describe("ProductionManagementRepository", () => {
     expect(args.new_record_in).toBeNull();
     expect(args.new_record_out).toBeNull();
   });
+
+  it("removes the receipt object when an expense claim is deleted", async () => {
+    const receiptPath =
+      "22222222-2222-4222-8222-222222222222/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/receipt.pdf";
+    const builder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn(async () => ({
+        data: { receipt_path: receiptPath },
+        error: null,
+      })),
+    };
+    builder.select.mockReturnValue(builder);
+    builder.eq.mockReturnValue(builder);
+    const from = vi.fn(() => builder);
+
+    const rpc = vi.fn(async () => ({
+      data: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      error: null,
+    }));
+
+    const remove = vi.fn(async () => ({ error: null }));
+    const storageFrom = vi.fn(() => ({ remove }));
+
+    const repository = new ProductionManagementRepository({
+      rpc,
+      from,
+      storage: { from: storageFrom },
+    } as unknown as SupabaseClient<Database>);
+
+    const deletedId = await repository.deleteExpenseClaim(
+      "22222222-2222-4222-8222-222222222222",
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    );
+
+    expect(deletedId).toBe("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    expect(storageFrom).toHaveBeenCalledWith("expense-receipts");
+    expect(remove).toHaveBeenCalledWith([receiptPath]);
+  });
+
+  it("does not touch the bucket when a claim has no receipt", async () => {
+    const builder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn(async () => ({
+        data: { receipt_path: null },
+        error: null,
+      })),
+    };
+    builder.select.mockReturnValue(builder);
+    builder.eq.mockReturnValue(builder);
+    const from = vi.fn(() => builder);
+
+    const rpc = vi.fn(async () => ({
+      data: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      error: null,
+    }));
+
+    const remove = vi.fn(async () => ({ error: null }));
+    const storageFrom = vi.fn(() => ({ remove }));
+
+    const repository = new ProductionManagementRepository({
+      rpc,
+      from,
+      storage: { from: storageFrom },
+    } as unknown as SupabaseClient<Database>);
+
+    await repository.deleteExpenseClaim(
+      "22222222-2222-4222-8222-222222222222",
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    );
+
+    expect(storageFrom).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+  });
 });

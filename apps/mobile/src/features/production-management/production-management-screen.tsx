@@ -25,6 +25,10 @@ import {
   ShotsView,
   TasksView,
 } from "@/features/production-management/production-management-views";
+import {
+  BudgetView,
+  ExpensesView,
+} from "@/features/production-management/production-management-finance";
 
 export function ProductionManagementScreen({
   productionId,
@@ -131,6 +135,8 @@ function ProductionResourcePanel({
     scenes: ["scenes.read"],
     shots: ["shooting.read"],
     edit: ["edit.read"],
+    budget: ["budgets.read"],
+    expenses: ["expenses.submit"],
     "call-sheets": ["schedules.read", "schedules.assigned.read"],
   };
 
@@ -164,6 +170,12 @@ function ProductionResourcePanel({
   }
   if (resource === "edit") {
     return <EditView productionId={productionId} role={role} />;
+  }
+  if (resource === "budget") {
+    return <BudgetView productionId={productionId} role={role} />;
+  }
+  if (resource === "expenses") {
+    return <ExpensesView productionId={productionId} role={role} />;
   }
   return <CallSheetsView productionId={productionId} role={role} />;
 }

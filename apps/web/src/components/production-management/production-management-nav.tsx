@@ -43,6 +43,16 @@ const navigationItems = [
     capability: "edit.read" as const,
   },
   {
+    href: "/budget",
+    label: "Budget",
+    capability: "budgets.read" as const,
+  },
+  {
+    href: "/expenses",
+    label: "Expenses",
+    capability: "expenses.submit" as const,
+  },
+  {
     href: "/call-sheets",
     label: "Call sheets",
     capability: "schedules.read" as const,

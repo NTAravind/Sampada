@@ -4,7 +4,15 @@ import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { colors, spacing, typography } from "@/theme";
 
 export type ProductionResource =
-  "crew" | "tasks" | "casting" | "scenes" | "shots" | "edit" | "call-sheets";
+  | "crew"
+  | "tasks"
+  | "casting"
+  | "scenes"
+  | "shots"
+  | "edit"
+  | "budget"
+  | "expenses"
+  | "call-sheets";
 
 interface ResourceItem {
   key: ProductionResource;
@@ -49,6 +57,18 @@ const resourceItems: ResourceItem[] = [
     label: "Edit",
     description: "Cut list, statuses, and timecodes",
     capabilities: ["edit.read"],
+  },
+  {
+    key: "budget",
+    label: "Budget",
+    description: "VFX sandbox and departmental allocations",
+    capabilities: ["budgets.read"],
+  },
+  {
+    key: "expenses",
+    label: "Expenses",
+    description: "Claims, receipts, and reimbursements",
+    capabilities: ["expenses.submit"],
   },
   {
     key: "call-sheets",

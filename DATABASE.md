@@ -2,7 +2,7 @@
 
 SAMPADA uses Supabase PostgreSQL. Schema changes are managed through ordered SQL migrations in `supabase/migrations`.
 
-The local schema contains the Phase 1 foundation, the Phase 2 production-management domain, the Phase 3 shooting workflow, and the Phase 4 editorial cut list. Phase 2 adds 11 tables and seven enums; Phase 3 adds two tables and two enums; Phase 4 adds one table and one enum.
+The local schema contains the Phase 1 foundation, the Phase 2 production-management domain, the Phase 3 shooting workflow, the Phase 4 editorial cut list, and the Phase 5A finance domain. Phase 2 adds 11 tables and seven enums; Phase 3 adds two tables and two enums; Phase 4 adds one table and one enum; Phase 5A adds three tables, two enums, and one column on `shots`.
 
 ## Phase 1 tables
 
@@ -309,6 +309,61 @@ Both tables carry `production_id` directly, so shooting rows are production-scop
 
 `(production_id, shot_id)` is unique, so a production has at most one cut list entry per shot; `(id, production_id)` is unique for the composite foreign keys. Indexes cover `(production_id, status)`, `(production_id, sort_order)`, and `shot_id`. The timecode columns are constrained with a regular expression, and the take reference is validated inside the create/update RPCs so a take from another shot or production is rejected.
 
+## Phase 5 tables
+
+### `production_budgets`
+
+| Column                     | Notes                                               |
+| -------------------------- | --------------------------------------------------- |
+| `id`                       | UUID primary key                                    |
+| `production_id`            | References `productions`, cascade delete, unique    |
+| `vfx_cap`                  | `numeric(14,2)`, default `1500000`, zero or greater |
+| `vfx_contingency_percent`  | `numeric(5,2)`, default `10`, between 0 and 100     |
+| `created_at`, `updated_at` | Timestamps                                          |
+
+One row per production. The row is created by the production seeding trigger, so every production always has a budget.
+
+### `departments`
+
+| Column                     | Notes                                           |
+| -------------------------- | ----------------------------------------------- |
+| `id`                       | UUID primary key                                |
+| `production_id`            | References `productions`, cascade delete        |
+| `name`                     | 2-80 characters after trimming                  |
+| `code`                     | `^[A-Z][A-Z0-9_]{1,15}$`, unique per production |
+| `allocated_amount`         | `numeric(14,2)`, default `0`, zero or greater   |
+| `created_by`               | References `auth.users`, delete restricted      |
+| `created_at`, `updated_at` | Timestamps                                      |
+
+Every production is seeded with `Camera` (`CAMERA`), `Art` (`ART`), `Sound` (`SOUND`), and `Marketing` (`MARKETING`, allocated `2000000`). **VFX is deliberately not seeded**: VFX spend is tracked by the per-shot estimates in the sandbox.
+
+### `expense_claims`
+
+| Column                           | Notes                                                   |
+| -------------------------------- | ------------------------------------------------------- |
+| `id`                             | UUID primary key                                        |
+| `production_id`                  | References `productions`, cascade delete                |
+| `claimant_user_id`               | References `auth.users`, delete restricted              |
+| `department_id`                  | Composite reference to `departments`, delete restricted |
+| `category`                       | 2-80 characters after trimming                          |
+| `description`                    | 2-2000 characters after trimming                        |
+| `amount`                         | `numeric(14,2)`, greater than zero                      |
+| `payment_mode`                   | `expense_payment_mode`                                  |
+| `status`                         | `expense_claim_status`, default `PENDING`               |
+| `receipt_path`                   | Nullable storage object path                            |
+| `receipt_filename`               | Nullable original filename                              |
+| `receipt_mime_type`              | Nullable MIME type                                      |
+| `receipt_size_bytes`             | Nullable byte count                                     |
+| `reviewed_by`, `reviewed_at`     | Nullable reviewer and timestamp                         |
+| `review_note`                    | Nullable, maximum 2,000 characters                      |
+| `reimbursed_by`, `reimbursed_at` | Nullable payer and timestamp                            |
+| `reimbursement_reference`        | Nullable, maximum 120 characters                        |
+| `created_at`, `updated_at`       | Timestamps                                              |
+
+The claim references its department with a composite foreign key `(department_id, production_id)`, so a claim can never point at a department of another production. Because the reference is `ON DELETE RESTRICT`, a department with claims cannot be deleted.
+
+`shots` also gains an `estimated_vfx_cost numeric(12,2)` column, nullable and zero or greater. It holds the VFX estimate for one shot and feeds the sandbox projection.
+
 ## Enums
 
 ### Phase 1
@@ -356,6 +411,12 @@ Both tables carry `production_id` directly, so shooting rows are production-scop
 
 `edit_entry_status`: `PENDING`, `SELECTED`, `REJECTED`, `ARCHIVED`
 
+### Phase 5
+
+`expense_payment_mode`: `UPI`, `CASH`, `CARD`
+
+`expense_claim_status`: `PENDING`, `APPROVED`, `REIMBURSED`, `REJECTED`
+
 ## Relationships and retention
 
 ```text
@@ -371,6 +432,8 @@ productions 1---* scenes
 scenes 1---* shots
 shots 1---* takes
 shots 1---* edit_entries *---1 takes
+productions 1---* production_budgets
+productions 1---* departments 1---* expense_claims
 productions 1---* call_sheets
 call_sheets 1---* call_sheet_scenes *---1 scenes
 call_sheets 1---* call_sheet_crew *---1 crew_members
@@ -382,12 +445,13 @@ productions 1---* production_events (null on production deletion)
 - Auth/profile deletion cascades only for the profile.
 - Membership, invitation, domain creator, and selected participant references restrict destructive user deletion.
 - Production deletion cascades memberships, invitations, and Phase 2 operational rows.
-- A trigger removes operational rows in dependency order before a production is deleted: edit entries, then takes, then shots, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`).
+- A trigger removes operational rows in dependency order before a production is deleted: edit entries, then takes, then shots, then expense claims, then departments, then the production budget, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`) and satisfies the `expense_claims.department_id` restriction, which requires the claims to be removed before their departments.
 - Audit and event history is retained.
+- Storage objects are not garbage-collected by the production-delete trigger. A deleted production leaves its casting photos and expense receipts in their private buckets, unreachable because the storage policies resolve the production from the object path and the production no longer exists. Deleting a claim directly removes its receipt object.
 
 ## RLS
 
-RLS is enabled on every public application table, including all 11 Phase 2 tables, both Phase 3 tables, and the Phase 4 cut list table.
+RLS is enabled on every public application table, including all 11 Phase 2 tables, both Phase 3 tables, the Phase 4 cut list table, and the three Phase 5 tables.
 
 ### Phase 1
 
@@ -412,7 +476,13 @@ RLS is enabled on every public application table, including all 11 Phase 2 table
 
 - **Edit entries:** readable with `edit.read`; every mutation goes through the Phase 4 RPCs.
 
-All authenticated clients receive `SELECT` only on Phase 2, Phase 3, and Phase 4 tables. Direct insert/update/delete privileges are revoked.
+### Phase 5
+
+- **Production budgets:** readable with `budgets.read`; every mutation goes through the Phase 5 RPCs.
+- **Departments:** readable with `budgets.read` or with `expenses.submit`, so a crew member can pick the department to charge a claim to without gaining access to the budget figures.
+- **Expense claims:** readable by the callers who hold `expenses.review` and by the claimant of the claim. A `CREW_MEMBER` therefore sees only their own claims.
+
+All authenticated clients receive `SELECT` only on Phase 2, Phase 3, Phase 4, and Phase 5 tables. Direct insert/update/delete privileges are revoked.
 
 ## Privileges and transactional RPCs
 
@@ -437,6 +507,14 @@ Phase 3 public wrappers:
 Phase 4 public wrappers:
 
 - edit entries: `create_edit_entry`, `update_edit_entry`, `delete_edit_entry`.
+
+Phase 5 public wrappers:
+
+- budget: `update_production_budget`, `set_shot_vfx_estimate`;
+- departments: `create_department`, `update_department`, `delete_department`;
+- expense claims: `create_expense_claim`, `update_expense_claim`, `attach_expense_receipt`, `approve_expense_claim`, `reject_expense_claim`, `reimburse_expense_claim`, `delete_expense_claim`.
+
+The Phase 5 delete RPCs return the deleted identifier as `uuid`. The expense-claim transition RPCs raise `object_not_in_prerequisite_state` (`55000`) when the claim is not in a status that allows the transition, so the API maps an invalid transition to `409 CONFLICT` rather than to a validation error. The same SQLSTATE is used for editing or deleting a claim that is no longer `PENDING`.
 
 `approve_shot` derives the approver from `auth.uid()` (no caller-supplied user ID), requires `shots.approve`, requires the take to belong to the shot, marks the take final, sets `shooting_status` to `FINAL_OK`, and writes `shot.approved` audit/event rows. It is idempotent when the shot is already `FINAL_OK` with that final take. `create_take` accepts an optional `take_is_final` argument.
 
@@ -468,6 +546,12 @@ Phase 4 mutations write both rows through the same private audit writer:
 
 - `edit_entry.created`, `edit_entry.updated`, `edit_entry.deleted`.
 
+Phase 5 mutations write both rows through the same private audit writer:
+
+- `production_budget.updated`, `shot.vfx_estimate_updated`;
+- `department.created`, `department.updated`, `department.deleted`;
+- `expense_claim.created`, `expense_claim.updated`, `expense_claim.receipt_updated`, `expense_claim.approved`, `expense_claim.rejected`, `expense_claim.reimbursed`, `expense_claim.deleted`.
+
 ## Storage
 
 The Phase 2 migration creates the private `casting-photos` Supabase Storage bucket:
@@ -477,13 +561,34 @@ The Phase 2 migration creates the private `casting-photos` Supabase Storage buck
 - allowed MIME types: JPEG, PNG, WebP;
 - storage object policies derive the production ID from the first path segment and require `casting.read` or `casting.manage`.
 
+The Phase 5 migration creates the private `expense-receipts` Supabase Storage bucket:
+
+- `public = false`;
+- 5 MiB file-size limit;
+- allowed MIME types: JPEG, PNG, WebP, PDF;
+- object paths are `{productionId}/{expenseId}/{uuid}.{ext}`;
+- the insert policy requires `expenses.submit` on the production named by the first path segment;
+- the select, update, and delete policies require `expenses.review` on that production, or ownership of the claim named by the second path segment.
+
 PostgreSQL stores only the internal object path and metadata. The API creates signed URLs for authorized reads; signed URLs are short-lived and are not durable public URLs.
 
 Cloudflare R2 and Google Drive are not configured or implemented.
 
 ## Capability mapping
 
-`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Assigned-scope task and schedule capabilities are intentionally separate from broad reads. Phase 3 shooting capabilities are `shooting.read`, `shooting.manage`, and `shots.approve`; Phase 4 cut list capabilities are `edit.read` and `edit.manage`. The role matrix is documented in `ARCHITECTURE.md` and `SECURITY.md`.
+`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Assigned-scope task and schedule capabilities are intentionally separate from broad reads. Phase 3 shooting capabilities are `shooting.read`, `shooting.manage`, and `shots.approve`; Phase 4 cut list capabilities are `edit.read` and `edit.manage`. Phase 5 capabilities are `budgets.read`, `budgets.manage`, `expenses.submit`, and `expenses.review`. The role matrix is documented in `ARCHITECTURE.md` and `SECURITY.md`.
+
+The Phase 5 capability assignment is deliberately narrow:
+
+| Role             | `budgets.read` | `budgets.manage` | `expenses.submit` | `expenses.review` |
+| ---------------- | -------------- | ---------------- | ----------------- | ----------------- |
+| `OWNER`          | yes            | yes              | yes               | yes               |
+| `PRODUCER`       | yes            | yes              | yes               | yes               |
+| `LINE_PRODUCER`  | yes            | yes              | yes               | yes               |
+| `CREW_MEMBER`    | no             | no               | yes               | no                |
+| every other role | no             | no               | no                | no                |
+
+`LINE_PRODUCER` additionally gained `shooting.read` in Phase 5, because the budget screen must list the shots of the production to attach a VFX estimate to, and the `shots` RLS policy requires `shooting.read`. No other role's shooting access changed.
 
 ## Migrations
 
@@ -513,6 +618,10 @@ Migration files:
 15. `20261213110500_phase4_edit_rpcs.sql`
 16. `20261213111000_phase4_grants.sql`
 17. `20261213120000_phase4_hosted_catchup.sql`
+18. `20261214090000_phase5_finance_workflow.sql`
+19. `20261214090500_phase5_finance_rpcs.sql`
+20. `20261214091000_phase5_finance_grants.sql`
+21. `20261214092000_phase5_hosted_catchup.sql`
 
 The third migration supersedes earlier public function implementations with the final private/public transactional split. The fourth consolidates equivalent audit/event read policies without changing access semantics. The fifth adds Phase 2 tables, enums, indexes, constraints, capability/scope helpers, RPCs, RLS, audit/event writes, and the private casting-photo bucket.
 
@@ -525,6 +634,10 @@ The thirteenth migration restores `EXECUTE` on the five private shooting RPCs fo
 Migrations 14-16 add the Phase 4 editorial cut list: the `edit_entries` table with its enum, indexes, constraints, extended production cleanup, and capability matrix; the create/update/delete RPCs; and the grants, RLS policy, and Realtime publication membership.
 
 The seventeenth migration is an idempotent catch-up for the hosted project. It replays the complete Phase 4 schema, RPCs, grants, and capability matrix in one file. Every statement is `create or replace`, `create ... if not exists`, `drop ... if exists`, `revoke`/`grant`, or a guarded `do` block, so it is safe on an up-to-date database and on a fresh `pnpm db:reset` alike. It has been applied to the hosted project over the Postgres connection after a `pg_dump` schema-and-data backup.
+
+Migrations 18-20 add the Phase 5A finance workflow: the `production_budgets`, `departments`, and `expense_claims` tables with their enums, indexes, constraints, the production seeding trigger, and the extended production cleanup; the budget, department, and expense-claim RPCs; and the grants, RLS policies, the `department_budget_totals` view, the private `expense-receipts` bucket with its storage policies, and Realtime publication membership.
+
+The twenty-first migration is an idempotent catch-up for the hosted project. It replays the complete Phase 5A schema, RPCs, grants, storage policies, and capability matrix in one file, using the same `create or replace`/`create ... if not exists`/`drop ... if exists`/`revoke`/`grant`/guarded-`do` shape as the Phase 4 catch-up. All fifteen function bodies it replays are byte-identical to the corresponding definitions in migrations 18-19. It has been applied to the hosted project over the Postgres connection after a `pg_dump` schema-and-data backup.
 
 Migrations are append-only after they have been applied to a shared environment.
 
@@ -569,12 +682,26 @@ pnpm db:test
 - production cleanup deletes edit entries before takes and shots;
 - `edit_entries` is a member of the `supabase_realtime` publication.
 
-The local `pnpm db:test` run covers all four files with 199 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3 and Phase 4 files run with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
+The local `pnpm db:test` run covers all five files with 251 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3, Phase 4, and Phase 5 files run with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
+
+`supabase/tests/phase5_finance_workflow.test.sql` uses pgTAP and verifies:
+
+- the `production_budgets`, `departments`, and `expense_claims` schemas, both enums, the `estimated_vfx_cost` column, uniqueness, and check constraints;
+- the four seeded departments per production and the absence of a seeded VFX department;
+- public wrappers are `security invoker`, private implementations are `security definer`, and both use a fixed empty `search_path`;
+- direct authenticated writes are denied while `SELECT` is granted;
+- capability gates for `budgets.read`, `budgets.manage`, `expenses.submit`, and `expenses.review` across owner/producer/line-producer/crew/director roles, including the `shooting.read` grant that `LINE_PRODUCER` gained;
+- budget updates, shot VFX estimates, and department CRUD, including the duplicate-code conflict and the department-with-claims deletion refusal;
+- the expense-claim lifecycle: submission, editing and deletion only while `PENDING`, approval, rejection, reimbursement with a required reference, and the `55000` state conflict on an invalid transition;
+- receipt attachment metadata and the private `expense-receipts` bucket controls;
+- production cleanup deletes expense claims before departments;
+- the three Phase 5 tables are members of the `supabase_realtime` publication.
 
 ## Current limitations
 
 - The local database is fully migrated and tested. The hosted project received `20261213093000_phase3_hosted_catchup.sql` and `20261213100000_phase3_private_grants.sql` over the Postgres connection after a `pg_dump` schema-and-data backup, and its Phase 3 contract was verified in place (RPC signatures, security attributes, execute grants, approval idempotency, cleanup consolidation, and a rolled-back CRUD/authorization round trip). The hosted path was then exercised over HTTP — hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes — and every verification record was deleted afterwards, so hosted operational row counts are unchanged. The append-only audit trail keeps the verification rows by design, with `production_id` set to `NULL` for the deleted verification productions. Phase 4 was applied the same way: `20261213120000_phase4_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` backup, the Phase 4 contract was verified in place (enum, table, RLS policy, Realtime membership, RPC wrappers, execute grants, capability matrix, and cleanup order), and the hosted HTTP path was exercised for cut list creation, duplicate rejection, listing, filtering, update, CSV/EDL summaries, and deletion before the verification records were removed. The hosted database is not managed by the Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL and recorded here.
-- `shots`, `takes`, and `edit_entries` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet.
+- `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, and `expense_claims` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet.
 - Clip filenames are recorded metadata only; no media files are uploaded or stored.
-- Casting photos use local Supabase Storage only; R2 and Google Drive remain deferred.
+- Casting photos and expense receipts use local Supabase Storage only; R2 and Google Drive remain deferred.
 - The database role/capability matrix and TypeScript map must be updated together.
+- Storage objects are not garbage-collected when a production is deleted. The objects stay in their private buckets but are unreachable, because the storage policies resolve the production from the object path and the production no longer exists. Deleting an expense claim directly removes its receipt object.
