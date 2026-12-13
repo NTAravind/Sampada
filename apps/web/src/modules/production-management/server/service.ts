@@ -6,8 +6,13 @@ import type {
   CrewMemberDto,
   PaginatedResponse,
   SceneDto,
+  ShotApprovalValues,
+  ShotDto,
+  ShotValues,
   TaskCategoryDto,
   TaskDto,
+  TakeDto,
+  TakeValues,
 } from "@sampada/types";
 import type {
   CallSheetCreateInput,
@@ -24,12 +29,19 @@ import type {
   SceneCreateInput,
   SceneListQueryInput,
   SceneUpdateInput,
+  ShotApprovalInput,
+  ShotCreateInput,
+  ShotListQueryInput,
+  ShotUpdateInput,
   TaskCategoryCreateInput,
   TaskCategoryListQueryInput,
   TaskCategoryUpdateInput,
   TaskCreateInput,
   TaskListQueryInput,
   TaskUpdateInput,
+  TakeCreateInput,
+  TakeListQueryInput,
+  TakeUpdateInput,
 } from "@sampada/validators";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
@@ -48,6 +60,8 @@ import {
   type CastingActorListOptions,
   type CrewMemberListOptions,
   type SceneListOptions,
+  type ShotListOptions,
+  type TakeListOptions,
   type TaskCategoryListOptions,
   type TaskListOptions,
 } from "./repository";
@@ -143,10 +157,7 @@ export interface ProductionManagementRepositoryContract {
     productionId: string,
     options: TaskListOptions,
   ): Promise<{ rows: TaskDto[]; total: number }>;
-  findTask(
-    productionId: string,
-    taskId: string,
-  ): Promise<TaskDto | null>;
+  findTask(productionId: string, taskId: string): Promise<TaskDto | null>;
   createTask(
     productionId: string,
     values: {
@@ -180,10 +191,7 @@ export interface ProductionManagementRepositoryContract {
       }>;
     },
   ): Promise<TaskDto | null>;
-  deleteTask(
-    productionId: string,
-    taskId: string,
-  ): Promise<string | null>;
+  deleteTask(productionId: string, taskId: string): Promise<string | null>;
   listCastingActors(
     productionId: string,
     options: CastingActorListOptions,
@@ -235,10 +243,7 @@ export interface ProductionManagementRepositoryContract {
     productionId: string,
     options: SceneListOptions,
   ): Promise<{ rows: SceneDto[]; total: number }>;
-  findScene(
-    productionId: string,
-    sceneId: string,
-  ): Promise<SceneDto | null>;
+  findScene(productionId: string, sceneId: string): Promise<SceneDto | null>;
   createScene(
     productionId: string,
     values: {
@@ -260,10 +265,7 @@ export interface ProductionManagementRepositoryContract {
       sortOrder: number;
     },
   ): Promise<SceneDto | null>;
-  deleteScene(
-    productionId: string,
-    sceneId: string,
-  ): Promise<string | null>;
+  deleteScene(productionId: string, sceneId: string): Promise<string | null>;
   listCallSheets(
     productionId: string,
     options: CallSheetListOptions,
@@ -360,6 +362,34 @@ export interface ProductionManagementRepositoryContract {
     productionId: string,
     callSheetId: string,
   ): Promise<string | null>;
+  listShots(
+    productionId: string,
+    options: ShotListOptions,
+  ): Promise<{ rows: ShotDto[]; total: number }>;
+  findShot(productionId: string, shotId: string): Promise<ShotDto | null>;
+  createShot(productionId: string, values: ShotValues): Promise<ShotDto>;
+  updateShot(
+    productionId: string,
+    shotId: string,
+    values: ShotValues,
+  ): Promise<ShotDto | null>;
+  deleteShot(productionId: string, shotId: string): Promise<string | null>;
+  listTakes(
+    productionId: string,
+    options: TakeListOptions,
+  ): Promise<{ rows: TakeDto[]; total: number }>;
+  findTake(productionId: string, takeId: string): Promise<TakeDto | null>;
+  createTake(productionId: string, values: TakeValues): Promise<TakeDto>;
+  updateTake(
+    productionId: string,
+    takeId: string,
+    values: TakeValues,
+  ): Promise<TakeDto | null>;
+  deleteTake(productionId: string, takeId: string): Promise<string | null>;
+  approveShot(
+    productionId: string,
+    values: ShotApprovalValues,
+  ): Promise<ShotDto>;
 }
 
 export class ProductionManagementService {
@@ -370,7 +400,8 @@ export class ProductionManagementService {
     private readonly userId: string,
     repository?: ProductionManagementRepositoryContract,
   ) {
-    this.repository = repository ?? new ProductionManagementRepository(supabase);
+    this.repository =
+      repository ?? new ProductionManagementRepository(supabase);
   }
 
   async listCrewMembers(
@@ -383,22 +414,26 @@ export class ProductionManagementService {
       productionId,
       "crew.read",
     );
-    return this.withDatabaseError("Crew members could not be loaded.", async () => {
-      const { rows, total } = await this.repository.listCrewMembers(
-        productionId,
-        {
-          page: input.page,
-          pageSize: input.pageSize,
-          ...(input.department ? { department: input.department } : {}),
-          ...(input.availability
-            ? { availability: input.availability }
-            : {}),
-          ...(input.search ? { search: input.search } : {}),
-          ...(input.sort ? { sort: input.sort } : {}),
-        },
-      );
-      return { items: rows, pageInfo: pageInfo(input.page, input.pageSize, total) };
-    });
+    return this.withDatabaseError(
+      "Crew members could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listCrewMembers(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.department ? { department: input.department } : {}),
+            ...(input.availability ? { availability: input.availability } : {}),
+            ...(input.search ? { search: input.search } : {}),
+            ...(input.sort ? { sort: input.sort } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
   }
 
   async getMyCrewMember(productionId: string): Promise<CrewMemberDto> {
@@ -446,16 +481,19 @@ export class ProductionManagementService {
       productionId,
       "crew.read",
     );
-    return this.withDatabaseError("Crew member could not be loaded.", async () => {
-      const crewMember = await this.repository.findCrewMember(
-        productionId,
-        crewMemberId,
-      );
-      if (!crewMember) {
-        throw notFound("Crew member was not found.");
-      }
-      return crewMember;
-    });
+    return this.withDatabaseError(
+      "Crew member could not be loaded.",
+      async () => {
+        const crewMember = await this.repository.findCrewMember(
+          productionId,
+          crewMemberId,
+        );
+        if (!crewMember) {
+          throw notFound("Crew member was not found.");
+        }
+        return crewMember;
+      },
+    );
   }
 
   async createCrewMember(
@@ -521,7 +559,8 @@ export class ProductionManagementService {
             department: input.department ?? current.department,
             email: input.email === undefined ? current.email : input.email,
             phone: input.phone === undefined ? current.phone : input.phone,
-            dayRate: input.dayRate === undefined ? current.dayRate : input.dayRate,
+            dayRate:
+              input.dayRate === undefined ? current.dayRate : input.dayRate,
             projectRate:
               input.projectRate === undefined
                 ? current.projectRate
@@ -743,23 +782,23 @@ export class ProductionManagementService {
       ["tasks.read", "tasks.assigned.read"],
     );
     return this.withDatabaseError("Tasks could not be loaded.", async () => {
-      const { rows, total } = await this.repository.listTasks(
-        productionId,
-        {
-          page: input.page,
-          pageSize: input.pageSize,
-          ...(input.categoryId ? { categoryId: input.categoryId } : {}),
-          ...(input.status ? { status: input.status } : {}),
-          ...(input.assigneeCrewMemberId
-            ? { assigneeCrewMemberId: input.assigneeCrewMemberId }
-            : {}),
-          ...(input.dueFrom ? { dueFrom: input.dueFrom } : {}),
-          ...(input.dueTo ? { dueTo: input.dueTo } : {}),
-          ...(input.search ? { search: input.search } : {}),
-          ...(input.sort ? { sort: input.sort } : {}),
-        },
-      );
-      return { items: rows, pageInfo: pageInfo(input.page, input.pageSize, total) };
+      const { rows, total } = await this.repository.listTasks(productionId, {
+        page: input.page,
+        pageSize: input.pageSize,
+        ...(input.categoryId ? { categoryId: input.categoryId } : {}),
+        ...(input.status ? { status: input.status } : {}),
+        ...(input.assigneeCrewMemberId
+          ? { assigneeCrewMemberId: input.assigneeCrewMemberId }
+          : {}),
+        ...(input.dueFrom ? { dueFrom: input.dueFrom } : {}),
+        ...(input.dueTo ? { dueTo: input.dueTo } : {}),
+        ...(input.search ? { search: input.search } : {}),
+        ...(input.sort ? { sort: input.sort } : {}),
+      });
+      return {
+        items: rows,
+        pageInfo: pageInfo(input.page, input.pageSize, total),
+      };
     });
   }
 
@@ -789,18 +828,16 @@ export class ProductionManagementService {
       productionId,
       "tasks.manage",
     );
-    return this.withDatabaseError(
-      "Task could not be created.",
-      async () =>
-        this.repository.createTask(productionId, {
-          categoryId: input.categoryId,
-          title: input.title,
-          description: input.description ?? null,
-          status: input.status,
-          dueDate: input.dueDate ?? null,
-          assigneeCrewMemberIds: input.assigneeCrewMemberIds ?? [],
-          steps: input.steps ?? [],
-        }),
+    return this.withDatabaseError("Task could not be created.", async () =>
+      this.repository.createTask(productionId, {
+        categoryId: input.categoryId,
+        title: input.title,
+        description: input.description ?? null,
+        status: input.status,
+        dueDate: input.dueDate ?? null,
+        assigneeCrewMemberIds: input.assigneeCrewMemberIds ?? [],
+        steps: input.steps ?? [],
+      }),
     );
   }
 
@@ -815,45 +852,38 @@ export class ProductionManagementService {
       productionId,
       "tasks.manage",
     );
-    return this.withDatabaseError(
-      "Task could not be updated.",
-      async () => {
-        const current = await this.repository.findTask(productionId, taskId);
-        if (!current) {
-          throw notFound("Task was not found.");
-        }
-        const updated = await this.repository.updateTask(
-          productionId,
-          taskId,
-          {
-            categoryId: input.categoryId ?? current.categoryId,
-            title: input.title ?? current.title,
-            description:
-              input.description === undefined
-                ? current.description
-                : input.description,
-            status: input.status ?? current.status,
-            dueDate: input.dueDate === undefined ? current.dueDate : input.dueDate,
-            assigneeCrewMemberIds:
-              input.assigneeCrewMemberIds === undefined
-                ? current.assignees.map((assignee) => assignee.crewMemberId)
-                : input.assigneeCrewMemberIds,
-            steps:
-              input.steps === undefined
-                ? current.steps.map((step) => ({
-                    label: step.label,
-                    completed: step.completed,
-                    position: step.position,
-                  }))
-                : input.steps,
-          },
-        );
-        if (!updated) {
-          throw notFound("Task was not found.");
-        }
-        return updated;
-      },
-    );
+    return this.withDatabaseError("Task could not be updated.", async () => {
+      const current = await this.repository.findTask(productionId, taskId);
+      if (!current) {
+        throw notFound("Task was not found.");
+      }
+      const updated = await this.repository.updateTask(productionId, taskId, {
+        categoryId: input.categoryId ?? current.categoryId,
+        title: input.title ?? current.title,
+        description:
+          input.description === undefined
+            ? current.description
+            : input.description,
+        status: input.status ?? current.status,
+        dueDate: input.dueDate === undefined ? current.dueDate : input.dueDate,
+        assigneeCrewMemberIds:
+          input.assigneeCrewMemberIds === undefined
+            ? current.assignees.map((assignee) => assignee.crewMemberId)
+            : input.assigneeCrewMemberIds,
+        steps:
+          input.steps === undefined
+            ? current.steps.map((step) => ({
+                label: step.label,
+                completed: step.completed,
+                position: step.position,
+              }))
+            : input.steps,
+      });
+      if (!updated) {
+        throw notFound("Task was not found.");
+      }
+      return updated;
+    });
   }
 
   async removeTask(
@@ -1072,23 +1102,20 @@ export class ProductionManagementService {
       "scenes.read",
     );
     return this.withDatabaseError("Scenes could not be loaded.", async () => {
-      const { rows, total } = await this.repository.listScenes(
-        productionId,
-        {
-          page: input.page,
-          pageSize: input.pageSize,
-          ...(input.search ? { search: input.search } : {}),
-          ...(input.sort ? { sort: input.sort } : {}),
-        },
-      );
-      return { items: rows, pageInfo: pageInfo(input.page, input.pageSize, total) };
+      const { rows, total } = await this.repository.listScenes(productionId, {
+        page: input.page,
+        pageSize: input.pageSize,
+        ...(input.search ? { search: input.search } : {}),
+        ...(input.sort ? { sort: input.sort } : {}),
+      });
+      return {
+        items: rows,
+        pageInfo: pageInfo(input.page, input.pageSize, total),
+      };
     });
   }
 
-  async getScene(
-    productionId: string,
-    sceneId: string,
-  ): Promise<SceneDto> {
+  async getScene(productionId: string, sceneId: string): Promise<SceneDto> {
     await requireProductionCapability(
       this.supabase,
       this.userId,
@@ -1152,7 +1179,8 @@ export class ProductionManagementService {
           {
             sceneNumber: input.sceneNumber ?? current.sceneNumber,
             slugline: input.slugline ?? current.slugline,
-            location: input.location === undefined ? current.location : input.location,
+            location:
+              input.location === undefined ? current.location : input.location,
             scriptNotes:
               input.scriptNotes === undefined
                 ? current.scriptNotes
@@ -1327,7 +1355,9 @@ export class ProductionManagementService {
             shootingDate: input.shootingDate ?? current.shootingDate,
             crewCall: input.crewCall ?? current.crewCall,
             firstShot:
-              input.firstShot === undefined ? current.firstShot : input.firstShot,
+              input.firstShot === undefined
+                ? current.firstShot
+                : input.firstShot,
             estimatedWrap:
               input.estimatedWrap === undefined
                 ? current.estimatedWrap
@@ -1469,6 +1499,301 @@ export class ProductionManagementService {
         }
         return { id };
       },
+    );
+  }
+
+  async listShots(
+    productionId: string,
+    input: ShotListQueryInput,
+  ): Promise<PaginatedResponse<ShotDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.read",
+    );
+    return this.withDatabaseError("Shots could not be loaded.", async () => {
+      const { rows, total } = await this.repository.listShots(productionId, {
+        page: input.page,
+        pageSize: input.pageSize,
+        ...(input.sceneId ? { sceneId: input.sceneId } : {}),
+        ...(input.shootingStatus
+          ? { shootingStatus: input.shootingStatus }
+          : {}),
+        ...(input.search ? { search: input.search } : {}),
+        ...(input.sort ? { sort: input.sort } : {}),
+      });
+      return {
+        items: rows,
+        pageInfo: pageInfo(input.page, input.pageSize, total),
+      };
+    });
+  }
+
+  async getShot(productionId: string, shotId: string): Promise<ShotDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.read",
+    );
+    return this.withDatabaseError("Shot could not be loaded.", async () => {
+      const shot = await this.repository.findShot(productionId, shotId);
+      if (!shot) {
+        throw notFound("Shot was not found.");
+      }
+      return shot;
+    });
+  }
+
+  async createShot(
+    productionId: string,
+    input: ShotCreateInput,
+  ): Promise<ShotDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.manage",
+    );
+    return this.withDatabaseError(
+      "Shot could not be created.",
+      async () =>
+        this.repository.createShot(productionId, {
+          sceneId: input.sceneId,
+          shotNumber: input.shotNumber,
+          description: input.description,
+          framing: input.framing ?? null,
+          lensRig: input.lensRig ?? null,
+          productionMethod: input.productionMethod ?? "PRACTICAL",
+          cameraRollCard: input.cameraRollCard ?? null,
+          continuityNotes: input.continuityNotes ?? null,
+        }),
+      "A shot with this shot number already exists.",
+    );
+  }
+
+  async updateShot(
+    productionId: string,
+    shotId: string,
+    input: ShotUpdateInput,
+  ): Promise<ShotDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.manage",
+    );
+    return this.withDatabaseError(
+      "Shot could not be updated.",
+      async () => {
+        const current = await this.repository.findShot(productionId, shotId);
+        if (!current) {
+          throw notFound("Shot was not found.");
+        }
+        const updated = await this.repository.updateShot(productionId, shotId, {
+          sceneId: input.sceneId ?? current.sceneId,
+          shotNumber: input.shotNumber ?? current.shotNumber,
+          description: input.description ?? current.description,
+          framing:
+            input.framing === undefined ? current.framing : input.framing,
+          lensRig:
+            input.lensRig === undefined ? current.lensRig : input.lensRig,
+          productionMethod: input.productionMethod ?? current.productionMethod,
+          cameraRollCard:
+            input.cameraRollCard === undefined
+              ? current.cameraRollCard
+              : input.cameraRollCard,
+          continuityNotes:
+            input.continuityNotes === undefined
+              ? current.continuityNotes
+              : input.continuityNotes,
+          shootingStatus: input.shootingStatus ?? current.shootingStatus,
+          approvedBy:
+            input.approvedBy === undefined
+              ? current.approvedBy
+              : input.approvedBy,
+          approvedAt:
+            input.approvedAt === undefined
+              ? current.approvedAt
+              : input.approvedAt,
+        });
+        if (!updated) {
+          throw notFound("Shot was not found.");
+        }
+        return updated;
+      },
+      "A shot with this shot number already exists.",
+    );
+  }
+
+  async removeShot(
+    productionId: string,
+    shotId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.manage",
+    );
+    return this.withDatabaseError("Shot could not be deleted.", async () => {
+      const id = await this.repository.deleteShot(productionId, shotId);
+      if (!id) {
+        throw notFound("Shot was not found.");
+      }
+      return { id };
+    });
+  }
+
+  async listTakes(
+    productionId: string,
+    input: TakeListQueryInput,
+  ): Promise<PaginatedResponse<TakeDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.read",
+    );
+    return this.withDatabaseError("Takes could not be loaded.", async () => {
+      const { rows, total } = await this.repository.listTakes(productionId, {
+        page: input.page,
+        pageSize: input.pageSize,
+        ...(input.shotId ? { shotId: input.shotId } : {}),
+        ...(input.isFinal === undefined ? {} : { isFinal: input.isFinal }),
+        ...(input.sort ? { sort: input.sort } : {}),
+      });
+      return {
+        items: rows,
+        pageInfo: pageInfo(input.page, input.pageSize, total),
+      };
+    });
+  }
+
+  async getTake(productionId: string, takeId: string): Promise<TakeDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.read",
+    );
+    return this.withDatabaseError("Take could not be loaded.", async () => {
+      const take = await this.repository.findTake(productionId, takeId);
+      if (!take) {
+        throw notFound("Take was not found.");
+      }
+      return take;
+    });
+  }
+
+  async createTake(
+    productionId: string,
+    input: TakeCreateInput,
+  ): Promise<TakeDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.manage",
+    );
+    return this.withDatabaseError(
+      "Take could not be created.",
+      async () =>
+        this.repository.createTake(productionId, {
+          shotId: input.shotId,
+          takeNumber: input.takeNumber,
+          clipFilename: input.clipFilename,
+          cameraIdentifier: input.cameraIdentifier ?? null,
+          recordingMetadata: input.recordingMetadata ?? null,
+          takeNotes: input.takeNotes ?? null,
+          ...(input.isFinal === undefined ? {} : { isFinal: input.isFinal }),
+        }),
+      "A take with this take number already exists for the shot.",
+    );
+  }
+
+  async updateTake(
+    productionId: string,
+    takeId: string,
+    input: TakeUpdateInput,
+  ): Promise<TakeDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.manage",
+    );
+    return this.withDatabaseError(
+      "Take could not be updated.",
+      async () => {
+        const current = await this.repository.findTake(productionId, takeId);
+        if (!current) {
+          throw notFound("Take was not found.");
+        }
+        const updated = await this.repository.updateTake(productionId, takeId, {
+          shotId: input.shotId ?? current.shotId,
+          takeNumber: input.takeNumber ?? current.takeNumber,
+          clipFilename: input.clipFilename ?? current.clipFilename,
+          cameraIdentifier:
+            input.cameraIdentifier === undefined
+              ? current.cameraIdentifier
+              : input.cameraIdentifier,
+          recordingMetadata:
+            input.recordingMetadata === undefined
+              ? current.recordingMetadata
+              : input.recordingMetadata,
+          takeNotes:
+            input.takeNotes === undefined ? current.takeNotes : input.takeNotes,
+          isFinal: input.isFinal ?? current.isFinal,
+        });
+        if (!updated) {
+          throw notFound("Take was not found.");
+        }
+        return updated;
+      },
+      "A take with this take number already exists for the shot.",
+    );
+  }
+
+  async removeTake(
+    productionId: string,
+    takeId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shooting.manage",
+    );
+    return this.withDatabaseError("Take could not be deleted.", async () => {
+      const id = await this.repository.deleteTake(productionId, takeId);
+      if (!id) {
+        throw notFound("Take was not found.");
+      }
+      return { id };
+    });
+  }
+
+  async approveShot(
+    productionId: string,
+    shotId: string,
+    input: ShotApprovalInput,
+  ): Promise<ShotDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "shots.approve",
+    );
+    return this.withDatabaseError(
+      "Shot could not be approved.",
+      async () =>
+        this.repository.approveShot(productionId, {
+          shotId,
+          takeId: input.takeId,
+        }),
+      "The selected take does not belong to this shot.",
     );
   }
 

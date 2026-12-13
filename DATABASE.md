@@ -1,8 +1,10 @@
 # Database
 
-Phase 1 uses Supabase PostgreSQL. Schema changes are managed through ordered SQL migrations in `supabase/migrations`.
+SAMPADA uses Supabase PostgreSQL. Schema changes are managed through ordered SQL migrations in `supabase/migrations`.
 
-## Tables
+The local schema contains the Phase 1 foundation, the Phase 2 production-management domain, and the Phase 3 shooting workflow. Phase 2 adds 11 tables and seven enums; Phase 3 adds two tables and two enums.
+
+## Phase 1 tables
 
 ### `profiles`
 
@@ -43,7 +45,7 @@ Associates a user with one production role.
 | `joined_at`, `created_at`, `updated_at` | Timestamps                                 |
 | `created_by`                            | References `auth.users`, delete restricted |
 
-`(production_id, user_id)` is unique.
+`(production_id, user_id)` is unique. Phase 2 also adds `(id, production_id)` uniqueness so production-owned child records can use composite foreign keys.
 
 ### `invitations`
 
@@ -62,7 +64,7 @@ A partial unique index permits only one pending invitation for a production/emai
 
 ### `audit_logs`
 
-Immutable application audit trail for production and membership changes.
+Immutable application audit trail for production, membership, and Phase 2 changes.
 
 - `id`: generated bigint identity
 - `production_id`: nullable production reference, `ON DELETE SET NULL`
@@ -82,7 +84,212 @@ Durable production event stream.
 
 Audit/event rows retain history after production deletion.
 
+## Phase 2 tables
+
+All Phase 2 tables include `production_id`. Composite `(id, production_id)` foreign keys ensure a task assignee, call-sheet participant, or scene reference belongs to the same production as its parent.
+
+### `crew_members`
+
+Production-scoped crew directory.
+
+| Column                     | Notes                                                             |
+| -------------------------- | ----------------------------------------------------------------- |
+| `id`                       | UUID primary key                                                  |
+| `production_id`            | References `productions`, cascade delete                          |
+| `production_member_id`     | Optional link to a membership in the same production              |
+| `name`, `role_title`       | Required, 2-120 characters                                        |
+| `department`               | `crew_department` enum                                            |
+| `contact_email`            | Nullable lowercase email                                          |
+| `contact_phone`            | Nullable, 7-30 characters                                         |
+| `day_rate`, `project_rate` | Nullable nonnegative numeric rates                                |
+| `currency`                 | Nullable three-character uppercase code; API currently uses `INR` |
+| `availability`             | `crew_availability` enum                                          |
+| `notes`                    | Nullable, maximum 2,000 characters                                |
+| `avatar_path`              | Nullable internal path                                            |
+| `created_by`               | References `auth.users`, delete restricted                        |
+| `created_at`, `updated_at` | Timestamps                                                        |
+
+A production membership can link to at most one crew record in the same production.
+
+### `task_categories`
+
+| Column                     | Notes                                      |
+| -------------------------- | ------------------------------------------ |
+| `id`                       | UUID primary key                           |
+| `production_id`            | References `productions`, cascade delete   |
+| `name`                     | Unique within a production                 |
+| `is_default`               | Marks one of the four seeded categories    |
+| `sort_order`               | Nonnegative integer                        |
+| `created_by`               | References `auth.users`, delete restricted |
+| `created_at`, `updated_at` | Timestamps                                 |
+
+An insert trigger seeds four categories for every new production, and the migration backfills existing productions:
+
+- `Script & Development` (10)
+- `Casting & Talent` (20)
+- `Locations & Art Direction` (30)
+- `Tech, Crew & Logistics` (40)
+
+### `tasks`
+
+| Column                     | Notes                                      |
+| -------------------------- | ------------------------------------------ |
+| `id`                       | UUID primary key                           |
+| `production_id`            | References `productions`, cascade delete   |
+| `category_id`              | Required category from the same production |
+| `title`                    | Required, 2-200 characters                 |
+| `description`              | Nullable, maximum 5,000 characters         |
+| `due_date`                 | Nullable production-local date             |
+| `status`                   | `task_status` enum                         |
+| `created_by`               | References `auth.users`, delete restricted |
+| `created_at`, `updated_at` | Timestamps                                 |
+
+### `task_assignees`
+
+Join table between tasks and crew members.
+
+- `task_id` and `crew_member_id` must belong to the task's production.
+- `(task_id, crew_member_id)` is unique.
+- Assignment rows cascade with the task and are production-scoped.
+
+### `task_steps`
+
+Ordered task checklist.
+
+- `label`: 1-200 characters.
+- `position`: nonnegative and unique within a task.
+- `is_completed`: boolean.
+- Rows cascade with the task and are production-scoped.
+
+### `casting_actors`
+
+| Column                           | Notes                                      |
+| -------------------------------- | ------------------------------------------ |
+| `id`                             | UUID primary key                           |
+| `production_id`                  | References `productions`, cascade delete   |
+| `full_name`                      | Required, 2-120 characters                 |
+| `age`                            | Nullable, 0-120                            |
+| `character_role`                 | Nullable                                   |
+| `languages`                      | Text array                                 |
+| `contact_email`, `contact_phone` | Nullable                                   |
+| `instagram_url`                  | Nullable                                   |
+| `photo_path`                     | Nullable internal storage path             |
+| `photo_mime_type`                | Nullable JPEG/PNG/WebP                     |
+| `photo_size_bytes`               | Nullable, at most 5 MiB                    |
+| `photo_uploaded_at`              | Nullable timestamp                         |
+| `audition_notes`                 | Nullable, maximum 5,000 characters         |
+| `status`                         | `casting_status` enum                      |
+| `created_by`                     | References `auth.users`, delete restricted |
+| `created_at`, `updated_at`       | Timestamps                                 |
+
+The four photo metadata columns are either all null or all populated.
+
+### `scenes`
+
+Planning-only scene catalog used by call sheets.
+
+| Column                     | Notes                                      |
+| -------------------------- | ------------------------------------------ |
+| `id`                       | UUID primary key                           |
+| `production_id`            | References `productions`, cascade delete   |
+| `scene_number`             | Unique within a production                 |
+| `slugline`                 | Required, 1-500 characters                 |
+| `location`                 | Nullable, maximum 240 characters           |
+| `script_notes`             | Nullable, maximum 5,000 characters         |
+| `sort_order`               | Nonnegative integer                        |
+| `created_by`               | References `auth.users`, delete restricted |
+| `created_at`, `updated_at` | Timestamps                                 |
+
+`scenes` stays planning-only: it anchors Phase 3 shots but never stores shooting state.
+
+### `call_sheets`
+
+| Column                                   | Notes                                      |
+| ---------------------------------------- | ------------------------------------------ |
+| `id`                                     | UUID primary key                           |
+| `production_id`                          | References `productions`, cascade delete   |
+| `day_label`                              | Unique within a production                 |
+| `shooting_date`                          | Required date                              |
+| `crew_call`                              | Required production-local time             |
+| `first_shot`, `estimated_wrap`, `sunset` | Nullable production-local times            |
+| `basecamp_location`, `weather`           | Nullable                                   |
+| `nearest_hospital`, `first_ad_notes`     | Nullable                                   |
+| `status`                                 | `call_sheet_status` enum                   |
+| `created_by`                             | References `auth.users`, delete restricted |
+| `created_at`, `updated_at`               | Timestamps                                 |
+
+### `call_sheet_scenes`
+
+Ordered links from a call sheet to planning scenes.
+
+- Stores a production-local scene reference, optional description and scheduled time, cast/crew requirement arrays, completion status, and position.
+- `(call_sheet_id, scene_id)` and `(call_sheet_id, position)` are unique.
+- The referenced scene must belong to the same production.
+- Rows cascade with the call sheet.
+
+### `call_sheet_crew`
+
+Links crew members to call sheets.
+
+- Stores call, hair/makeup/wardrobe, and on-set times plus confirmation status.
+- A crew member appears at most once per call sheet and must belong to the same production.
+- Rows cascade with the call sheet.
+
+### `call_sheet_cast`
+
+Links casting actors to call sheets.
+
+- Uses the same timing and confirmation shape as `call_sheet_crew`.
+- A casting actor appears at most once per call sheet and must belong to the same production.
+- Rows cascade with the call sheet.
+
+## Phase 3 tables
+
+### `shots`
+
+| Column                     | Notes                                       |
+| -------------------------- | ------------------------------------------- |
+| `id`                       | UUID primary key                            |
+| `production_id`            | References `productions`, cascade delete    |
+| `scene_id`                 | References `scenes`, delete restricted      |
+| `shot_number`              | Required, 1-40 characters, unique per scene |
+| `description`              | Required, 1-500 characters                  |
+| `framing`                  | Nullable, maximum 100 characters            |
+| `lens_rig`                 | Nullable, maximum 100 characters            |
+| `production_method`        | `production_method`, default `PRACTICAL`    |
+| `camera_roll_card`         | Nullable, maximum 100 characters            |
+| `continuity_notes`         | Nullable, maximum 5,000 characters          |
+| `shooting_status`          | `shooting_status`, default `YET_TO_SHOOT`   |
+| `approved_by`              | References `auth.users`, delete set null    |
+| `approved_at`              | Nullable timestamp                          |
+| `created_by`               | References `auth.users`, delete restricted  |
+| `created_at`, `updated_at` | Timestamps                                  |
+
+`(production_id, scene_id, shot_number)` is unique, as is `(id, production_id)`. Indexes cover `(production_id, scene_id)`, `(production_id, shooting_status)`, and takes' `shot_id`.
+
+### `takes`
+
+| Column                     | Notes                                          |
+| -------------------------- | ---------------------------------------------- |
+| `id`                       | UUID primary key                               |
+| `production_id`            | References `productions`, cascade delete       |
+| `shot_id`                  | References `shots`, cascade delete             |
+| `take_number`              | Positive integer, unique per shot              |
+| `clip_filename`            | Required, 1-255 characters (recorded metadata) |
+| `camera_identifier`        | Nullable, maximum 100 characters               |
+| `recording_metadata`       | Nullable JSON object                           |
+| `take_notes`               | Nullable, maximum 2,000 characters             |
+| `is_final`                 | Boolean, default `false`                       |
+| `created_by`               | References `auth.users`, delete restricted     |
+| `created_at`, `updated_at` | Timestamps                                     |
+
+`(shot_id, take_number)` is unique, as is `(id, production_id)`.
+
+Both tables carry `production_id` directly, so shooting rows are production-scoped without joining through `scenes`.
+
 ## Enums
+
+### Phase 1
 
 `production_role`:
 
@@ -101,24 +308,61 @@ Audit/event rows retain history after production deletion.
 
 `invitation_status`: `PENDING`, `ACCEPTED`, `REVOKED`, `EXPIRED`
 
+### Phase 2
+
+`crew_department`: `DIRECTION`, `CAMERA`, `LIGHTING`, `SOUND`, `MAKEUP`, `COSTUME`, `ART_DIRECTION`, `EDITING`, `VFX`, `PRODUCTION`, `MARKETING`
+
+`crew_availability`: `AVAILABLE`, `LIMITED`, `UNAVAILABLE`
+
+`task_status`: `TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`, `CANCELLED`
+
+`casting_status`: `NOT_REACHED_OUT`, `REACHED_OUT`, `AVAILABLE`, `IN_CONSIDERATION`, `SELECTED`, `REJECTED`
+
+`call_sheet_status`: `DRAFT`, `PUBLISHED`, `COMPLETED`, `CANCELLED`
+
+`call_sheet_completion_status`: `NOT_STARTED`, `IN_PROGRESS`, `COMPLETED`
+
+`call_sheet_confirmation_status`: `PENDING`, `CONFIRMED`, `DECLINED`
+
+### Phase 3
+
+`shooting_status`: `YET_TO_SHOOT`, `ONGOING`, `FINAL_OK`, `RETAKE`
+
+`production_method`: `PRACTICAL`, `HYBRID`, `FULL_VFX`
+
 ## Relationships and retention
 
 ```text
 auth.users 1---1 profiles
 auth.users 1---* production_members *---1 productions
 productions 1---* invitations
+productions 1---* crew_members
+productions 1---* task_categories 1---* tasks
+tasks 1---* task_assignees *---1 crew_members
+tasks 1---* task_steps
+productions 1---* casting_actors
+productions 1---* scenes
+scenes 1---* shots
+shots 1---* takes
+productions 1---* call_sheets
+call_sheets 1---* call_sheet_scenes *---1 scenes
+call_sheets 1---* call_sheet_crew *---1 crew_members
+call_sheets 1---* call_sheet_cast *---1 casting_actors
 productions 1---* audit_logs (null on production deletion)
 productions 1---* production_events (null on production deletion)
 ```
 
 - Auth/profile deletion cascades only for the profile.
-- Membership, invitation, and production creator references restrict destructive user deletion.
-- Production deletion cascades memberships and invitations.
+- Membership, invitation, domain creator, and selected participant references restrict destructive user deletion.
+- Production deletion cascades memberships, invitations, and Phase 2 operational rows.
+- A trigger removes operational rows in dependency order before a production is deleted: takes, then shots, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`).
 - Audit and event history is retained.
 
 ## RLS
 
-RLS is enabled on every Phase 1 public table.
+RLS is enabled on every public application table, including all 11 Phase 2 tables and both Phase 3 tables.
+
+### Phase 1
 
 - **Profiles:** a user can read their own profile and profiles of users who share a production; users can update only their own profile.
 - **Productions:** only members can read; mutations occur through audited RPCs with capability checks.
@@ -127,27 +371,82 @@ RLS is enabled on every Phase 1 public table.
 - **Audit logs:** managers can read production audit history; actors retain access to their own audit rows.
 - **Production events:** members can read production events; actors retain access to their own event rows.
 
-Private helper functions use `security definer` with a fixed empty `search_path` to evaluate membership and capabilities safely.
+### Phase 2
 
-## Privileges
+- **Crew:** broad readers with `crew.read` can see the directory. A linked crew member can read their own record, and limited records needed to hydrate assigned task/call-sheet labels are visible through scoped helper logic.
+- **Task categories and tasks:** broad readers see all production records. Roles with assigned scope see only tasks assigned to their linked crew profile and only categories containing such tasks.
+- **Task assignees and steps:** visible only when their parent task is readable.
+- **Casting:** broad casting readers can see profiles. Assigned call-sheet hydration can expose the cast rows linked to a readable assigned schedule; the broad casting directory remains unavailable to `CREW_MEMBER`.
+- **Scenes:** readable with `scenes.read`; `CREW_MEMBER` does not receive the planning-scene directory.
+- **Call sheets:** broad schedule readers see all sheets. Roles with assigned scope see only sheets assigned to their linked crew member.
+- **Call-sheet children:** visible only when their parent call sheet is readable.
+
+- **Shots and takes:** readable with `shooting.read`; `CREW_MEMBER` does not receive the shooting directory. All mutations go through RPCs.
+
+All authenticated clients receive `SELECT` only on Phase 2 and Phase 3 tables. Direct insert/update/delete privileges are revoked.
+
+## Privileges and transactional RPCs
 
 Authenticated clients may select from the Phase 1 tables. Direct insert/update/delete privileges are revoked for productions, memberships, invitations, audit logs, events, and profiles. Profiles permit column-level updates only for `display_name` and `avatar_url`.
 
-State changes use these public RPC wrappers:
+Public Phase 2 state-changing RPC wrappers are executable by `authenticated` and use `security invoker`. Each delegates to a `security definer` implementation in the `private` schema. The private implementation rechecks `auth.uid()`, target-production membership, role capability, input, production ownership, and referential constraints before changing state and writing history.
 
-- `create_production`
-- `update_production`
-- `delete_production`
-- `update_production_member_role`
-- `remove_production_member`
-- `create_production_invitation`
-- `accept_production_invitation`
+Phase 2 public wrappers:
 
-Each wrapper delegates to a `security definer` implementation in the `private` schema. The implementation rechecks `auth.uid()`, role capabilities, input, and final-owner protection before writing state and history in one transaction.
+- crew: `create_crew_member`, `update_crew_member`, `update_crew_availability`, `delete_crew_member`;
+- task categories: `create_task_category`, `update_task_category`, `delete_task_category`;
+- tasks: `create_task`, `update_task`, `delete_task`;
+- casting: `create_casting_actor`, `update_casting_actor`, `delete_casting_actor`, `update_casting_actor_photo`, `delete_casting_actor_photo`;
+- planning scenes: `create_scene`, `update_scene`, `delete_scene`;
+- call sheets: `create_call_sheet`, `update_call_sheet`, `duplicate_call_sheet`, `delete_call_sheet`.
+
+Phase 3 public wrappers:
+
+- shots: `create_shot`, `update_shot`, `delete_shot`, `approve_shot`;
+- takes: `create_take`, `update_take`, `delete_take`.
+
+`approve_shot` derives the approver from `auth.uid()` (no caller-supplied user ID), requires `shots.approve`, requires the take to belong to the shot, marks the take final, sets `shooting_status` to `FINAL_OK`, and writes `shot.approved` audit/event rows. It is idempotent when the shot is already `FINAL_OK` with that final take. `create_take` accepts an optional `take_is_final` argument.
+
+Phase 1 continues to use the same public-wrapper/private-implementation split for production, membership, and invitation mutations. Its public wrappers are:
+
+- productions: `create_production`, `update_production`, `delete_production`;
+- memberships: `update_production_member_role`, `remove_production_member`;
+- invitations: `create_production_invitation`, `accept_production_invitation`.
+
+The Phase 1 private implementations also recheck `auth.uid()`, role capabilities, input, and final-owner protection before writing state and history in one transaction.
+
+## Audit and event actions
+
+Phase 2 mutations write both an `audit_logs` row and a `production_events` row in the same transaction. Action names include:
+
+- `crew_member.created`, `crew_member.updated`, `crew_member.availability_updated`, `crew_member.deleted`;
+- `task_category.created`, `task_category.updated`, `task_category.deleted`;
+- `task.created`, `task.updated`, `task.deleted`;
+- `casting_actor.created`, `casting_actor.updated`, `casting_actor.deleted`, `casting_actor.photo_updated`, `casting_actor.photo_deleted`;
+- `scene.created`, `scene.updated`, `scene.deleted`;
+- `call_sheet.created`, `call_sheet.updated`, `call_sheet.duplicated`, `call_sheet.deleted`.
+
+Phase 3 mutations write both rows through the same private audit writer:
+
+- `shot.created`, `shot.updated`, `shot.deleted`, `shot.approved`;
+- `take.created`, `take.updated`, `take.deleted`.
+
+## Storage
+
+The Phase 2 migration creates the private `casting-photos` Supabase Storage bucket:
+
+- `public = false`;
+- 5 MiB file-size limit;
+- allowed MIME types: JPEG, PNG, WebP;
+- storage object policies derive the production ID from the first path segment and require `casting.read` or `casting.manage`.
+
+PostgreSQL stores only the internal object path and metadata. The API creates signed URLs for authorized reads; signed URLs are short-lived and are not durable public URLs.
+
+Cloudflare R2 and Google Drive are not configured or implemented.
 
 ## Capability mapping
 
-`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Other roles receive the Phase 1 capabilities documented in `ARCHITECTURE.md`.
+`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Assigned-scope task and schedule capabilities are intentionally separate from broad reads. Phase 3 shooting capabilities are `shooting.read`, `shooting.manage`, and `shots.approve`; the role matrix is documented in `ARCHITECTURE.md` and `SECURITY.md`.
 
 ## Migrations
 
@@ -164,8 +463,25 @@ Migration files:
 2. `20261210144824_phase1_transactional_member_changes.sql`
 3. `20261210154146_phase1_transactional_operations.sql`
 4. `20261211072341_consolidate_phase1_read_policies.sql`
+5. `20261211085648_phase2_production_management.sql`
+6. `20261212090000_phase3_shooting_workflow.sql`
+7. `20261212090500_phase3_shooting_rpcs.sql`
+8. `20261212091000_phase3_takes_rpcs.sql`
+9. `20261212091500_phase3_approval_rpcs.sql`
+10. `20261212092000_phase3_grants.sql`
+11. `20261212092500_phase3_update_delete_rpcs.sql`
+12. `20261213093000_phase3_hosted_catchup.sql`
+13. `20261213100000_phase3_private_grants.sql`
 
-The third migration supersedes earlier public function implementations with the final private/public transactional split. The fourth consolidates equivalent audit/event read policies to avoid multiple-permissive-policy advisor warnings without changing access semantics. Migrations are append-only after they have been applied to a shared environment.
+The third migration supersedes earlier public function implementations with the final private/public transactional split. The fourth consolidates equivalent audit/event read policies without changing access semantics. The fifth adds Phase 2 tables, enums, indexes, constraints, capability/scope helpers, RPCs, RLS, audit/event writes, and the private casting-photo bucket.
+
+Migrations 6-11 add the Phase 3 shooting workflow: tables/enums/indexes and the extended production cleanup, shot and take RPCs, the approval RPC, grants/RLS/Realtime publication membership, and finally the update/delete RPCs plus the `create_take` signature that accepts `take_is_final`.
+
+The twelfth migration is an idempotent catch-up for the hosted project, which was provisioned before several Phase 3 edits landed. It replays the approval idempotency guard, the consolidated production cleanup (removing the superseded `productions_cleanup_phase3` trigger), the update/delete RPCs, the new `create_take` signature, and the `authenticated` execute grants on the private implementations. Every statement is `create or replace`, `drop ... if exists`, or `revoke`/`grant`, so it is safe on an up-to-date database and on a fresh `pnpm db:reset` alike. It has been applied to the hosted project over the Postgres connection; because the hosted database has no Supabase CLI migration ledger, the hosted schema is patched by running this file rather than by `supabase db push`.
+
+The thirteenth migration restores `EXECUTE` on the five private shooting RPCs for `authenticated`. The update/delete migration revoked the default `PUBLIC` grant without re-granting it, and the public wrappers are `security invoker`, so every update/delete/new-`create_take` call failed with `permission denied for function` until this grant was added. Grants are idempotent.
+
+Migrations are append-only after they have been applied to a shared environment.
 
 ## Database tests
 
@@ -173,21 +489,37 @@ The third migration supersedes earlier public function implementations with the 
 pnpm db:test
 ```
 
-`supabase/tests/phase1_foundation.test.sql` uses pgTAP and verifies:
+`supabase/tests/phase1_foundation.test.sql` uses pgTAP and verifies the Phase 1 profile, membership, invitation, RLS, transactional-operation, final-owner, and history-retention behavior.
 
-- profile trigger behavior;
-- atomic production creation and owner membership;
-- audit and event creation;
-- RLS isolation in both directions;
-- rejection of direct production writes;
-- capability enforcement;
-- invitation email matching and role assignment;
-- owner-only role management;
-- final-owner protection;
-- deletion cascades and retained audit/event history.
+`supabase/tests/phase2_production_management.test.sql` uses pgTAP and verifies:
 
-## Phase 1 limitations
+- the Phase 2 schema, enums, four default categories, and constraints;
+- public wrappers are `security invoker` and private mutation implementations are `security definer`;
+- direct authenticated writes are denied;
+- crew self-scope and crew-member availability ownership;
+- task/category, call-sheet, and child assigned-scope reads;
+- casting private photo metadata and storage controls;
+- planning-scene ownership and cross-production reference rejection;
+- call-sheet nested replacement, duplication, conflicts, and transactional audit/event writes;
+- production isolation and cleanup.
 
-- No crew, casting, task, shooting, finance, moodboard, channel, or media tables exist yet.
-- Realtime publication configuration is not part of Phase 1 because no Phase 1 production event subscription UI exists.
-- Hosted migration has not been run because hosted credentials are unavailable.
+`supabase/tests/phase3_shooting_workflow.test.sql` uses pgTAP and verifies:
+
+- the `shots`/`takes` schema, both enums, uniqueness, and check constraints;
+- public wrappers are `security invoker`, private implementations are `security definer`, and both use a fixed empty `search_path`;
+- direct authenticated writes are denied while `SELECT` is granted;
+- capability gates for `shooting.read`, `shooting.manage`, and `shots.approve` across owner/director/DIT roles;
+- shot and take CRUD, cross-production reference rejection, and complete-replacement updates;
+- approval against a foreign take is rejected, approval marks the take final and writes `shot.approved` audit/event rows, and re-approval is idempotent;
+- production cleanup deletes takes, then shots, then scenes;
+- `shots` and `takes` are members of the `supabase_realtime` publication.
+
+The local `pnpm db:test` run covers all three files with 169 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3 file runs with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
+
+## Current limitations
+
+- The local database is fully migrated and tested. The hosted project received `20261213093000_phase3_hosted_catchup.sql` and `20261213100000_phase3_private_grants.sql` over the Postgres connection after a `pg_dump` schema-and-data backup, and its Phase 3 contract was verified in place (RPC signatures, security attributes, execute grants, approval idempotency, cleanup consolidation, and a rolled-back CRUD/authorization round trip). The hosted path was then exercised over HTTP — hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes — and every verification record was deleted afterwards, so hosted operational row counts are unchanged. The append-only audit trail keeps the verification rows by design, with `production_id` set to `NULL` for the deleted verification productions. The hosted database is not managed by the Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL and recorded here.
+- `shots` and `takes` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet.
+- Clip filenames are recorded metadata only; no media files are uploaded or stored.
+- Casting photos use local Supabase Storage only; R2 and Google Drive remain deferred.
+- The database role/capability matrix and TypeScript map must be updated together.

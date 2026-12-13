@@ -32,6 +32,7 @@ SELECT
   (SELECT id FROM auth.users WHERE email = 'owner@owner.sampada.test' LIMIT 1),
   NOW(),
   NOW()
+WHERE EXISTS (SELECT 1 FROM auth.users WHERE email = 'owner@owner.sampada.test')
 ON CONFLICT (slug) DO NOTHING;
 
 -- Get the production IDs
@@ -119,6 +120,7 @@ SELECT
   (SELECT id FROM auth.users WHERE email = 'owner@owner.sampada.test' LIMIT 1),
   NOW(),
   NOW()
+WHERE EXISTS (SELECT 1 FROM auth.users WHERE email = 'owner@owner.sampada.test')
 ON CONFLICT (slug) DO NOTHING;
 
 -- OWNER membership in Test Production Beta

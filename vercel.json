@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "apps/web/package.json",
+      "use": "@vercel/next",
+      "config": {
+        "includeFiles": ["supabase/**"]
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "/apps/web/api/$1"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/apps/web"
+    }
+  ]
+}

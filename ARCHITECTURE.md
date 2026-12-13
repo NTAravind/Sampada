@@ -2,12 +2,13 @@
 
 ## Scope
 
-This document describes the implemented Phase 1 foundation and Phase 2 production-management backend:
+This document describes the implemented Phase 1 foundation, Phase 2 production-management system, and Phase 3 shooting workflow:
 
 - Phase 1 owns identity, productions, memberships, invitations, audit history, and the shared API foundation.
 - Phase 2 adds crew, task categories/tasks, casting with private photos, planning-only scenes, and call sheets.
-- The visible web and mobile applications still expose only Phase 1 workflows. The Phase 2 API, database, services, repositories, and typed client are implemented, but Phase 2 management screens are not.
-- Phase 3 shooting entities are outside the current scope. The `scenes` tables are planning metadata used by call sheets; they do not introduce shots, takes, camera clip records, shot approval, or Realtime workflows.
+- Phase 3 adds the shooting workflow: `shots` under a planning scene, `takes` per shot, and shot approval against a take.
+- The web and mobile applications expose production-scoped Phase 2 and Phase 3 management workflows through the shared typed client.
+- Realtime production workflows are outside the current scope; the `scenes` tables remain planning metadata used by call sheets and now also anchor shots.
 
 ## Principles
 
@@ -16,7 +17,7 @@ This document describes the implemented Phase 1 foundation and Phase 2 productio
 3. **Production isolation.** Every production-owned query and mutation is scoped to one production.
 4. **Database-enforced boundaries.** RLS protects direct Data API access in addition to service checks.
 5. **One shared client.** Request construction, response unwrapping, timeouts, and typed errors live in `packages/api-client`.
-6. **Audited transitions.** Production, membership, and Phase 2 mutations write audit and event records in the same database transaction as the state change.
+6. **Audited transitions.** Production, membership, Phase 2, and Phase 3 mutations write audit and event records in the same database transaction as the state change.
 7. **Small reversible choices.** Missing external services are explicitly marked unconfigured rather than replaced with fake behavior.
 
 ## System context
@@ -40,8 +41,9 @@ Supabase Auth issues access tokens. Clients send those tokens as `Authorization:
 - Server-only clients and generated database types.
 - Supabase SSR session refresh and protected-route redirects in `src/proxy.ts`.
 - Phase 2 production-management routes, service, repository, and unit/integration tests.
+- Phase 3 shots/takes routes, service, repository, and unit/integration tests.
 
-The web application currently has production/member/invitation screens but no Phase 2 crew, task, casting, scene, or call-sheet screens.
+The web application has production/member/invitation screens plus production-scoped crew, task, casting, planning-scene, call-sheet, and shooting (shots/takes) management screens.
 
 ### `apps/mobile`
 
@@ -50,13 +52,13 @@ The web application currently has production/member/invitation screens but no Ph
 - TanStack Query for API state.
 - The same `@sampada/api-client` package used by web.
 
-The mobile application currently has sign-in and production-selection workflows only. It does not yet call the Phase 2 client methods.
+The mobile application has sign-in and production-selection workflows plus production-hub management screens for crew, tasks, casting, planning scenes, call sheets, and shooting (shots/takes), all through the shared client.
 
 ### Shared packages
 
 - `@sampada/types`: DTOs, roles, statuses, and the centralized role-to-capability map.
 - `@sampada/validators`: Zod schemas shared by clients and API request parsing.
-- `@sampada/api-client`: typed client generated from the OpenAPI contract, with handwritten Phase 1 and Phase 2 resource methods.
+- `@sampada/api-client`: typed client generated from the OpenAPI contract, with handwritten Phase 1, Phase 2, and Phase 3 resource methods.
 - `@sampada/design-tokens`: shared colors, typography, spacing, and CSS tokens.
 - `@sampada/config`: shared TypeScript configuration.
 
@@ -94,18 +96,18 @@ Route handlers do not accept a caller-provided user ID, role, membership, or pro
 
 Roles are production-specific. A user can have different roles in different productions.
 
-| Role | Phase 2 authority relevant to implemented modules |
-| --- | --- |
-| `OWNER` | All declared capabilities, including all Phase 1 and Phase 2 management capabilities |
-| `PRODUCER` | All declared capabilities except production deletion |
-| `DIRECTOR` | Broad crew/casting/task/scene/schedule reads; manage casting, tasks, scenes, and schedules |
-| `FIRST_ASSISTANT_DIRECTOR` | Manage crew and availability; broad task, scene, and schedule management; read casting |
-| `EDITOR` | Broad crew, casting, task, scene, and schedule reads; no Phase 2 management writes |
-| `DOP`, `CAMERA`, `DIT` | Broad crew, task, scene, and schedule reads |
-| `LINE_PRODUCER` | Broad crew, task, scene, and schedule reads; no Phase 2 management writes |
-| `CREW_MEMBER` | Read own linked crew profile; read assigned tasks/categories and assigned call sheets; update own availability |
+| Role                       | Authority relevant to implemented modules                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `OWNER`                    | All capabilities in the shared map, including every implemented management capability                                       |
+| `PRODUCER`                 | All capabilities in the shared map except production deletion                                                               |
+| `DIRECTOR`                 | Broad crew/casting/task/scene/schedule/shooting reads; manage casting, tasks, scenes, schedules, shots/takes; approve shots |
+| `FIRST_ASSISTANT_DIRECTOR` | Manage crew and availability; broad task, scene, schedule, and shot/take management; approve shots; read casting            |
+| `EDITOR`                   | Broad crew, casting, task, scene, schedule, and shooting reads; no management writes                                        |
+| `DOP`, `CAMERA`, `DIT`     | Broad crew, task, scene, schedule, and shooting reads; manage shots and takes                                               |
+| `LINE_PRODUCER`            | Broad crew, task, scene, and schedule reads; no management writes                                                           |
+| `CREW_MEMBER`              | Read own linked crew profile; read assigned tasks/categories and assigned call sheets; update own availability              |
 
-The complete capability map is in `packages/types/src/index.ts` and is mirrored by PostgreSQL helper `private.role_has_capability`. UI capability checks are only presentation aids; API services and database functions are authoritative.
+The complete capability map is in `packages/types/src/index.ts` and is mirrored by PostgreSQL helper `private.role_has_capability`. The map reserves some later-phase capability names; the Phase 3 shooting capabilities (`shooting.read`, `shooting.manage`, `shots.approve`) now have corresponding routes and entities. Remaining reserved names have no routes or entities yet. UI capability checks are only presentation aids; API services and database functions are authoritative.
 
 ### Broad and assigned scope are separate
 
@@ -123,8 +125,8 @@ The service layer accepts either the broad or assigned capability for task/categ
 
 ## Production isolation
 
-- `productions`, `production_members`, `invitations`, and all Phase 2 tables carry `production_id`.
-- Phase 2 child foreign keys include `(id, production_id)` composite keys, preventing links to resources in another production.
+- `productions`, `production_members`, `invitations`, and all Phase 2 and Phase 3 tables carry `production_id`.
+- Phase 2 and Phase 3 child foreign keys include `(id, production_id)` composite keys, preventing links to resources in another production.
 - Service and repository queries filter by `production_id`.
 - RLS policies use membership, capability, and assignment helpers rather than client-supplied roles.
 - Missing or inaccessible production resources return `404` to avoid disclosing another production's existence.
@@ -142,9 +144,9 @@ Direct authenticated writes to production-management tables are revoked. Public 
 - update the parent and replace child rows atomically where applicable;
 - write the audit row and production event in the same transaction.
 
-Phase 2 uses this split for crew, task category, task, casting, casting photo metadata, planning scene, and call-sheet mutations, including call-sheet duplication. The private implementations use a fixed empty `search_path` and qualified object names.
+Phase 2 uses this split for crew, task category, task, casting, casting photo metadata, planning scene, and call-sheet mutations, including call-sheet duplication. Phase 3 uses the same split for shot create/update/delete, take create/update/delete, and shot approval. The private implementations use a fixed empty `search_path` and qualified object names.
 
-## Phase 2 domain boundaries
+## Domain boundaries
 
 ### Crew
 
@@ -156,11 +158,19 @@ A task belongs to one production-owned category and may have ordered steps and m
 
 ### Casting and photos
 
-Casting profiles contain contact, audition, language, role, and status data. Photos are stored in the private `casting-photos` Supabase Storage bucket. The API accepts JPEG, PNG, or WebP files up to 5 MB, stores only the internal object path in PostgreSQL, and returns a short-lived signed URL. It never returns a public object path.
+Casting profiles contain contact, audition, language, role, and status data. Photos are stored in the private `casting-photos` Supabase Storage bucket. The API accepts JPEG, PNG, or WebP files up to 5 MiB, stores only the internal object path in PostgreSQL, and returns a short-lived signed URL. It never returns a public object path.
 
 ### Planning scenes
 
-The `scenes` table is a planning catalog: scene number, slugline, location, script notes, and sort order. It supports call-sheet scene references but is not a Phase 3 shooting model. There are no `shots` or `takes` tables.
+The `scenes` table is a planning catalog: scene number, slugline, location, script notes, and sort order. It supports call-sheet scene references and anchors Phase 3 shots.
+
+### Shots and takes
+
+A shot belongs to one planning scene inside one production and carries the shooting metadata: shot number, description, framing, lens rig, production method, camera roll/card, continuity notes, shooting status, and optional approval fields. Every shot also stores `production_id` directly so shooting rows are production-scoped without joining through `scenes`.
+
+A take belongs to one shot and records take number, clip filename, camera identifier, optional recording metadata, notes, and whether it is the final take. Clip filenames are recorded metadata only; no media files are uploaded.
+
+Approval is a single operation: a caller with `shots.approve` picks one take of the shot, the shot moves to `FINAL_OK`, the take is marked final, and `approved_by`/`approved_at` plus an audit/event row are written in the same transaction. Approval is idempotent for an already-approved shot with its final take. Updates are complete-replacement payloads; deletes remove the row, and deleting a production removes its takes, then shots, then scenes.
 
 ### Call sheets
 
@@ -179,6 +189,8 @@ Duplication copies the source sheet's fields and all nested scene, crew, and cas
 `audit_logs` and `production_events` retain history after production deletion by using nullable `production_id` foreign keys with `ON DELETE SET NULL`. The deleting operation is recorded before the cascade, so the historical record remains with a null production reference and the deleted entity ID in `entity_id`/payload.
 
 Phase 2 writes audit/event actions for crew, task category, task, casting, casting photo, planning scene, and call-sheet create/update/delete operations. Call-sheet duplication writes `call_sheet.duplicated`.
+
+Phase 3 writes audit/event actions for shot and take create/update/delete operations and for shot approval (`shot.approved`), all through the same private audit writer in the same transaction as the state change.
 
 ## Error model
 
@@ -215,5 +227,5 @@ pnpm typecheck
 4. **Capability mapping is centralized.** Role checks are not scattered through features.
 5. **Invitation delivery is temporarily manual.** The API returns the token/URL because no email provider is configured.
 6. **Phase 2 is API-first.** The backend and typed client are complete before visible management screens are added.
-7. **Planning scenes are not shooting records.** The Phase 3 boundary remains explicit.
+7. **Planning scenes stay separate from shooting records.** Scenes are planning metadata; `shots` reference a scene and own `takes`, and approval is recorded on the shot rather than the scene.
 8. **The four-color design system is strict.** Shared tokens contain only black, graphite, grey, and white, with white used at varying opacity for hierarchy.

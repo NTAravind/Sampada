@@ -5,7 +5,9 @@ import {
   CREW_AVAILABILITIES,
   CREW_DEPARTMENTS,
   CONFIRMATION_STATUSES,
+  PRODUCTION_METHODS,
   PRODUCTION_ROLES,
+  SHOOTING_STATUSES,
   TASK_STATUSES,
 } from "@sampada/types";
 import { z } from "zod";
@@ -196,7 +198,12 @@ export const taskStepInputSchema = z
     completed: z.boolean().default(false),
     position: z.number().int().nonnegative(),
   })
-  .strict();
+  .strict()
+  .transform((step) => ({
+    label: step.label,
+    completed: step.completed,
+    position: step.position,
+  }));
 
 const taskStepsSchema = z
   .array(taskStepInputSchema)
@@ -560,3 +567,184 @@ export type CallSheetDuplicateInput = z.infer<typeof callSheetDuplicateSchema>;
 export type CallSheetCreateInput = z.infer<typeof callSheetCreateSchema>;
 export type CallSheetUpdateInput = z.infer<typeof callSheetUpdateSchema>;
 export type CallSheetListQueryInput = z.infer<typeof callSheetListQuerySchema>;
+
+// Phase 3: Shooting workflow validators
+
+const shotNumberSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40, "Shot number must be 40 characters or less.");
+
+const shotDescriptionSchema = z
+  .string()
+  .trim()
+  .min(1, "Shot description is required.")
+  .max(500, "Shot description must be 500 characters or less.");
+
+const shotFramingSchema = z
+  .string()
+  .trim()
+  .max(100, "Framing must be 100 characters or less.")
+  .nullable()
+  .optional();
+
+const shotLensRigSchema = z
+  .string()
+  .trim()
+  .max(100, "Lens rig must be 100 characters or less.")
+  .nullable()
+  .optional();
+
+const shotCameraRollCardSchema = z
+  .string()
+  .trim()
+  .max(100, "Camera roll card must be 100 characters or less.")
+  .nullable()
+  .optional();
+
+const shotContinuityNotesSchema = z
+  .string()
+  .trim()
+  .max(5000, "Continuity notes must be 5000 characters or less.")
+  .nullable()
+  .optional();
+
+export const shotCreateSchema = z
+  .object({
+    sceneId: uuidSchema,
+    shotNumber: shotNumberSchema,
+    description: shotDescriptionSchema,
+    framing: shotFramingSchema,
+    lensRig: shotLensRigSchema,
+    productionMethod: z.enum(PRODUCTION_METHODS).optional(),
+    cameraRollCard: shotCameraRollCardSchema,
+    continuityNotes: shotContinuityNotesSchema,
+  })
+  .strict();
+
+export const shotUpdateSchema = z
+  .object({
+    sceneId: uuidSchema.optional(),
+    shotNumber: shotNumberSchema.optional(),
+    description: shotDescriptionSchema.optional(),
+    framing: shotFramingSchema,
+    lensRig: shotLensRigSchema,
+    productionMethod: z.enum(PRODUCTION_METHODS).optional(),
+    cameraRollCard: shotCameraRollCardSchema,
+    continuityNotes: shotContinuityNotesSchema,
+    shootingStatus: z.enum(SHOOTING_STATUSES).optional(),
+    approvedBy: uuidSchema.nullable().optional(),
+    approvedAt: z.iso.datetime().nullable().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const shotListQuerySchema = phase2PaginationSchema
+  .extend({
+    sceneId: uuidSchema.optional(),
+    shootingStatus: z.enum(SHOOTING_STATUSES).optional(),
+    search: z.string().trim().min(1).max(500).optional(),
+    sort: z
+      .enum(["shotNumber", "shootingStatus", "createdAt", "updatedAt"])
+      .optional(),
+  })
+  .strict();
+
+const takeClipFilenameSchema = z
+  .string()
+  .trim()
+  .min(1, "Clip filename is required.")
+  .max(255, "Clip filename must be 255 characters or less.");
+
+const takeCameraIdentifierSchema = z
+  .string()
+  .trim()
+  .max(100, "Camera identifier must be 100 characters or less.")
+  .nullable()
+  .optional();
+
+const takeRecordingMetadataSchema = z
+  .unknown()
+  .refine(
+    (val): val is Record<string, unknown> =>
+      val !== null && typeof val === "object" && !Array.isArray(val),
+    {
+      message: "Recording metadata must be a JSON object.",
+    },
+  )
+  .nullable()
+  .optional();
+
+const takeNotesSchema = z
+  .string()
+  .trim()
+  .max(2000, "Take notes must be 2000 characters or less.")
+  .nullable()
+  .optional();
+
+export const takeCreateSchema = z
+  .object({
+    shotId: uuidSchema,
+    takeNumber: z
+      .number()
+      .int()
+      .positive("Take number must be a positive integer."),
+    clipFilename: takeClipFilenameSchema,
+    cameraIdentifier: takeCameraIdentifierSchema,
+    recordingMetadata: takeRecordingMetadataSchema,
+    takeNotes: takeNotesSchema,
+    isFinal: z.boolean().optional(),
+  })
+  .strict();
+
+export const takeUpdateSchema = z
+  .object({
+    shotId: uuidSchema.optional(),
+    takeNumber: z
+      .number()
+      .int()
+      .positive("Take number must be a positive integer.")
+      .optional(),
+    clipFilename: takeClipFilenameSchema.optional(),
+    cameraIdentifier: takeCameraIdentifierSchema,
+    recordingMetadata: takeRecordingMetadataSchema,
+    takeNotes: takeNotesSchema,
+    isFinal: z.boolean().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const takeListQuerySchema = phase2PaginationSchema
+  .extend({
+    shotId: uuidSchema.optional(),
+    isFinal: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
+    sort: z
+      .enum(["takeNumber", "isFinal", "createdAt", "updatedAt"])
+      .optional(),
+  })
+  .strict();
+
+// The approving user is always the verified caller; only the take is chosen
+// by the request body.
+export const shotApprovalSchema = z
+  .object({
+    takeId: uuidSchema,
+  })
+  .strict();
+
+// Type exports
+export type ShotCreateInput = z.infer<typeof shotCreateSchema>;
+export type ShotUpdateInput = z.infer<typeof shotUpdateSchema>;
+export type ShotListQueryInput = z.infer<typeof shotListQuerySchema>;
+export type TakeCreateInput = z.infer<typeof takeCreateSchema>;
+export type TakeUpdateInput = z.infer<typeof takeUpdateSchema>;
+export type TakeListQueryInput = z.infer<typeof takeListQuerySchema>;
+export type ShotApprovalInput = z.infer<typeof shotApprovalSchema>;

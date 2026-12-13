@@ -32,12 +32,8 @@ import {
 } from "@/app/api/v1/productions/[productionId]/crew/[crewMemberId]/route";
 import { GET as getMyCrewMember } from "@/app/api/v1/productions/[productionId]/crew/me/route";
 import { PATCH as updateCrewAvailability } from "@/app/api/v1/productions/[productionId]/crew/[crewMemberId]/availability/route";
-import {
-  GET as listMembers,
-} from "@/app/api/v1/productions/[productionId]/members/route";
-import {
-  POST as createInvitation,
-} from "@/app/api/v1/productions/[productionId]/invitations/route";
+import { GET as listMembers } from "@/app/api/v1/productions/[productionId]/members/route";
+import { POST as createInvitation } from "@/app/api/v1/productions/[productionId]/invitations/route";
 import {
   GET as listScenes,
   POST as createScene,
@@ -215,7 +211,11 @@ const routeFetch: typeof fetch = async (input, init) => {
       });
     }
 
-    if (resource === "invitations" && segments.length === 3 && method === "POST") {
+    if (
+      resource === "invitations" &&
+      segments.length === 3 &&
+      method === "POST"
+    ) {
       return createInvitation(request, {
         params: Promise.resolve({ productionId }),
       });
@@ -243,7 +243,9 @@ const routeFetch: typeof fetch = async (input, init) => {
 
       if (segments.length === 4) {
         const crewMemberId = requireSegment(segments, 3);
-        const context = { params: Promise.resolve({ productionId, crewMemberId }) };
+        const context = {
+          params: Promise.resolve({ productionId, crewMemberId }),
+        };
         if (method === "GET") {
           return getCrewMember(request, context);
         }
@@ -255,7 +257,11 @@ const routeFetch: typeof fetch = async (input, init) => {
         }
       }
 
-      if (segments.length === 5 && segments[4] === "availability" && method === "PATCH") {
+      if (
+        segments.length === 5 &&
+        segments[4] === "availability" &&
+        method === "PATCH"
+      ) {
         const crewMemberId = requireSegment(segments, 3);
         return updateCrewAvailability(request, {
           params: Promise.resolve({ productionId, crewMemberId }),
@@ -279,7 +285,9 @@ const routeFetch: typeof fetch = async (input, init) => {
 
       if (segments.length === 4) {
         const taskCategoryId = requireSegment(segments, 3);
-        const context = { params: Promise.resolve({ productionId, taskCategoryId }) };
+        const context = {
+          params: Promise.resolve({ productionId, taskCategoryId }),
+        };
         if (method === "GET") {
           return getTaskCategory(request, context);
         }
@@ -351,7 +359,11 @@ const routeFetch: typeof fetch = async (input, init) => {
         }
       }
 
-      if (segments.length === 5 && segments[4] === "photo" && method === "POST") {
+      if (
+        segments.length === 5 &&
+        segments[4] === "photo" &&
+        method === "POST"
+      ) {
         const castingActorId = requireSegment(segments, 3);
         return uploadCastingPhoto(request, {
           params: Promise.resolve({ productionId, castingActorId }),
@@ -404,7 +416,9 @@ const routeFetch: typeof fetch = async (input, init) => {
 
       if (segments.length === 4) {
         const callSheetId = requireSegment(segments, 3);
-        const context = { params: Promise.resolve({ productionId, callSheetId }) };
+        const context = {
+          params: Promise.resolve({ productionId, callSheetId }),
+        };
         if (method === "GET") {
           return getCallSheet(request, context);
         }
@@ -601,12 +615,15 @@ describe("Phase 2 production-management API integration", () => {
     if (!outsiderCategory) {
       throw new Error("The outsider production has no task category.");
     }
-    const outsiderScene = await outsiderApi.scenes.create(outsiderProduction.id, {
-      sceneNumber: "B1",
-      slugline: "EXT. WAREHOUSE - DAY",
-      location: "Other production warehouse",
-      sortOrder: 10,
-    });
+    const outsiderScene = await outsiderApi.scenes.create(
+      outsiderProduction.id,
+      {
+        sceneNumber: "B1",
+        slugline: "EXT. WAREHOUSE - DAY",
+        location: "Other production warehouse",
+        sortOrder: 10,
+      },
+    );
 
     context = {
       owner,
@@ -724,7 +741,9 @@ describe("Phase 2 production-management API integration", () => {
       context.ownerProductionId,
       { assigneeCrewMemberId: context.crewMemberId, pageSize: 10 },
     );
-    expect(filtered.items.some((task) => task.id === context.taskId)).toBe(true);
+    expect(filtered.items.some((task) => task.id === context.taskId)).toBe(
+      true,
+    );
 
     await expect(
       context.ownerApi.tasks.create(context.ownerProductionId, {
@@ -745,9 +764,9 @@ describe("Phase 2 production-management API integration", () => {
     expect(updated.languages).toEqual(["English", "Tamil"]);
 
     const png = new Uint8Array([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00,
-      0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
-      0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
     ]);
     const withPhoto = await context.ownerApi.casting.uploadPhoto(
       context.ownerProductionId,

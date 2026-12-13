@@ -1644,6 +1644,458 @@ export interface paths {
         };
         trace?: never;
     };
+    "/productions/{productionId}/shots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List shots
+         * @description Requires the shooting.read capability.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                    sceneId?: string;
+                    shootingStatus?: components["schemas"]["ShootingStatus"];
+                    search?: string;
+                    sort?: "shotNumber" | "shootingStatus" | "createdAt" | "updatedAt";
+                };
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated shots */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotListSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Create a shot
+         * @description Requires the shooting.manage capability.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ShotCreate"];
+                };
+            };
+            responses: {
+                /** @description Shot created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/shots/{shotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                shotId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a shot
+         * @description Requires the shooting.read capability.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    shotId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Shot details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Delete a shot
+         * @description Requires the shooting.manage capability. Takes cascade with the shot.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    shotId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Shot deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Update a shot
+         * @description Requires the shooting.manage capability. At least one field is required.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    shotId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ShotUpdate"];
+                };
+            };
+            responses: {
+                /** @description Shot updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/shots/{shotId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                shotId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a shot
+         * @description Requires the shots.approve capability. The take must belong to the shot and the caller becomes the approver. Re-approving the same take is a no-op.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    shotId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ShotApproval"];
+                };
+            };
+            responses: {
+                /** @description Shot approved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/takes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List takes
+         * @description Requires the shooting.read capability.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                    shotId?: string;
+                    isFinal?: boolean;
+                    sort?: "takeNumber" | "isFinal" | "createdAt" | "updatedAt";
+                };
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated takes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TakeListSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Create a take
+         * @description Requires the shooting.manage capability.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TakeCreate"];
+                };
+            };
+            responses: {
+                /** @description Take created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TakeSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/takes/{takeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                takeId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a take
+         * @description Requires the shooting.read capability.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    takeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Take details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TakeSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Delete a take
+         * @description Requires the shooting.manage capability.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    takeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Take deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Update a take
+         * @description Requires the shooting.manage capability. At least one field is required.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    takeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TakeUpdate"];
+                };
+            };
+            responses: {
+                /** @description Take updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TakeSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
     "/productions/{productionId}/call-sheets": {
         parameters: {
             query?: never;
@@ -2027,6 +2479,10 @@ export interface components {
         CallSheetSceneCompletionStatus: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
         /** @enum {string} */
         ConfirmationStatus: "PENDING" | "CONFIRMED" | "DECLINED";
+        /** @enum {string} */
+        ShootingStatus: "YET_TO_SHOOT" | "ONGOING" | "FINAL_OK" | "RETAKE";
+        /** @enum {string} */
+        ProductionMethod: "PRACTICAL" | "HYBRID" | "FULL_VFX";
         CrewMember: {
             /** Format: uuid */
             id: string;
@@ -2258,6 +2714,109 @@ export interface components {
             location?: string | null;
             scriptNotes?: string | null;
             sortOrder?: number;
+        };
+        Shot: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productionId: string;
+            /** Format: uuid */
+            sceneId: string;
+            shotNumber: string;
+            description: string;
+            framing: string | null;
+            lensRig: string | null;
+            productionMethod: components["schemas"]["ProductionMethod"];
+            cameraRollCard: string | null;
+            continuityNotes: string | null;
+            shootingStatus: components["schemas"]["ShootingStatus"];
+            /** Format: uuid */
+            approvedBy: string | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ShotCreate: {
+            /** Format: uuid */
+            sceneId: string;
+            shotNumber: string;
+            description: string;
+            framing?: string | null;
+            lensRig?: string | null;
+            productionMethod?: components["schemas"]["ProductionMethod"];
+            cameraRollCard?: string | null;
+            continuityNotes?: string | null;
+        };
+        ShotUpdate: {
+            /** Format: uuid */
+            sceneId?: string;
+            shotNumber?: string;
+            description?: string;
+            framing?: string | null;
+            lensRig?: string | null;
+            productionMethod?: components["schemas"]["ProductionMethod"];
+            cameraRollCard?: string | null;
+            continuityNotes?: string | null;
+            shootingStatus?: components["schemas"]["ShootingStatus"];
+            /** Format: uuid */
+            approvedBy?: string | null;
+            /** Format: date-time */
+            approvedAt?: string | null;
+        };
+        ShotApproval: {
+            /** Format: uuid */
+            takeId: string;
+        };
+        Take: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productionId: string;
+            /** Format: uuid */
+            shotId: string;
+            takeNumber: number;
+            clipFilename: string;
+            cameraIdentifier: string | null;
+            recordingMetadata: {
+                [key: string]: unknown;
+            } | null;
+            takeNotes: string | null;
+            isFinal: boolean;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TakeCreate: {
+            /** Format: uuid */
+            shotId: string;
+            takeNumber: number;
+            clipFilename: string;
+            cameraIdentifier?: string | null;
+            recordingMetadata?: {
+                [key: string]: unknown;
+            } | null;
+            takeNotes?: string | null;
+            isFinal?: boolean;
+        };
+        TakeUpdate: {
+            /** Format: uuid */
+            shotId?: string;
+            takeNumber?: number;
+            clipFilename?: string;
+            cameraIdentifier?: string | null;
+            recordingMetadata?: {
+                [key: string]: unknown;
+            } | null;
+            takeNotes?: string | null;
+            isFinal?: boolean;
         };
         CallSheetScene: {
             /** Format: uuid */
@@ -2544,6 +3103,32 @@ export interface components {
             success: true;
             data: {
                 items: components["schemas"]["Scene"][];
+                pageInfo: components["schemas"]["PageInfo"];
+            };
+        };
+        ShotSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Shot"];
+        };
+        ShotListSuccess: {
+            /** @constant */
+            success: true;
+            data: {
+                items: components["schemas"]["Shot"][];
+                pageInfo: components["schemas"]["PageInfo"];
+            };
+        };
+        TakeSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Take"];
+        };
+        TakeListSuccess: {
+            /** @constant */
+            success: true;
+            data: {
+                items: components["schemas"]["Take"][];
                 pageInfo: components["schemas"]["PageInfo"];
             };
         };

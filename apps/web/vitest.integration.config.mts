@@ -3,10 +3,16 @@ import { defineConfig } from "vitest/config";
 
 const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 
-try {
-  process.loadEnvFile(`${projectRoot}.env.local`);
-} catch {
-  // Environment variables may be supplied by CI instead.
+// `.env.integration.local` (optional, git-ignored) is loaded first so its
+// values win: Node's loadEnvFile never overrides variables that are already
+// set. Use it to point the integration suite at the local Supabase stack
+// while `.env.local` targets another project.
+for (const file of [".env.integration.local", ".env.local"]) {
+  try {
+    process.loadEnvFile(`${projectRoot}${file}`);
+  } catch {
+    // Environment variables may be supplied by CI instead.
+  }
 }
 
 export default defineConfig({

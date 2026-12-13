@@ -57,7 +57,11 @@ describe("ProductionManagementRepository", () => {
       department: "CAMERA",
     });
     expect(from).toHaveBeenCalledWith("crew_members");
-    expect(builder.eq).toHaveBeenNthCalledWith(1, "production_id", row.production_id);
+    expect(builder.eq).toHaveBeenNthCalledWith(
+      1,
+      "production_id",
+      row.production_id,
+    );
     expect(builder.eq).toHaveBeenNthCalledWith(
       2,
       "production_member_id",
@@ -68,9 +72,11 @@ describe("ProductionManagementRepository", () => {
   it("maps nullable call-sheet times to SQL null rather than empty strings", async () => {
     const rpc = vi.fn(
       async (
-        _name: string,
-        _args: Record<string, unknown>,
-      ): Promise<{ data: null; error: null }> => ({ data: null, error: null }),
+        ...arguments_: [string, Record<string, unknown>]
+      ): Promise<{ data: null; error: null }> => {
+        void arguments_;
+        return { data: null, error: null };
+      },
     );
     const repository = new ProductionManagementRepository({
       rpc,
@@ -108,9 +114,11 @@ describe("ProductionManagementRepository", () => {
   it("omits duplicate-call-sheet overrides that were not requested", async () => {
     const rpc = vi.fn(
       async (
-        _name: string,
-        _args: Record<string, unknown>,
-      ): Promise<{ data: null; error: null }> => ({ data: null, error: null }),
+        ...arguments_: [string, Record<string, unknown>]
+      ): Promise<{ data: null; error: null }> => {
+        void arguments_;
+        return { data: null, error: null };
+      },
     );
     const repository = new ProductionManagementRepository({
       rpc,
@@ -125,5 +133,105 @@ describe("ProductionManagementRepository", () => {
     const args = rpc.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(args).not.toHaveProperty("new_day_label");
     expect(args).not.toHaveProperty("new_shooting_date");
+  });
+
+  it("forwards take_is_final on take creation", async () => {
+    const createdTake = {
+      id: "77777777-7777-4777-8777-777777777777",
+      production_id: "22222222-2222-4222-8222-222222222222",
+      shot_id: "55555555-5555-4555-8555-555555555555",
+      take_number: 3,
+      clip_filename: "ghat_dawn_t03.mp4",
+      camera_identifier: null,
+      recording_metadata: null,
+      take_notes: null,
+      is_final: true,
+      created_by: "88888888-8888-4888-8888-888888888888",
+      created_at: "2026-12-11T00:00:00.000Z",
+      updated_at: "2026-12-11T00:00:00.000Z",
+    } as unknown as Database["public"]["Tables"]["takes"]["Row"];
+    const rpc = vi.fn(
+      async (
+        ...arguments_: [string, Record<string, unknown>]
+      ): Promise<{
+        data: Database["public"]["Tables"]["takes"]["Row"];
+        error: null;
+      }> => {
+        void arguments_;
+        return { data: createdTake, error: null };
+      },
+    );
+    const repository = new ProductionManagementRepository({
+      rpc,
+    } as unknown as SupabaseClient<Database>);
+
+    await repository.createTake("22222222-2222-4222-8222-222222222222", {
+      shotId: "55555555-5555-4555-8555-555555555555",
+      takeNumber: 3,
+      clipFilename: "ghat_dawn_t03.mp4",
+      cameraIdentifier: null,
+      recordingMetadata: null,
+      takeNotes: null,
+      isFinal: true,
+    });
+
+    expect(rpc).toHaveBeenCalledWith(
+      "create_take",
+      expect.objectContaining({
+        target_production_id: "22222222-2222-4222-8222-222222222222",
+        target_shot_id: "55555555-5555-4555-8555-555555555555",
+        take_number: 3,
+        clip_filename: "ghat_dawn_t03.mp4",
+        take_is_final: true,
+      }),
+    );
+    const args = rpc.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(args).not.toHaveProperty("is_final");
+  });
+
+  it("approves a shot through approve_shot without a caller-supplied approver", async () => {
+    const approvedShot = {
+      id: "55555555-5555-4555-8555-555555555555",
+      production_id: "22222222-2222-4222-8222-222222222222",
+      scene_id: "99999999-9999-4999-8999-999999999999",
+      shot_number: "01A",
+      description: "Wide of the ghat at dawn.",
+      framing: null,
+      lens_rig: null,
+      production_method: "PRACTICAL",
+      camera_roll_card: null,
+      continuity_notes: null,
+      shooting_status: "FINAL_OK",
+      approved_by: "88888888-8888-4888-8888-888888888888",
+      approved_at: "2026-12-11T00:00:00.000Z",
+      created_by: "88888888-8888-4888-8888-888888888888",
+      created_at: "2026-12-11T00:00:00.000Z",
+      updated_at: "2026-12-11T00:00:00.000Z",
+    } as unknown as Database["public"]["Tables"]["shots"]["Row"];
+    const rpc = vi.fn(
+      async (
+        ...arguments_: [string, Record<string, unknown>]
+      ): Promise<{
+        data: Database["public"]["Tables"]["shots"]["Row"];
+        error: null;
+      }> => {
+        void arguments_;
+        return { data: approvedShot, error: null };
+      },
+    );
+    const repository = new ProductionManagementRepository({
+      rpc,
+    } as unknown as SupabaseClient<Database>);
+
+    await repository.approveShot("22222222-2222-4222-8222-222222222222", {
+      shotId: "55555555-5555-4555-8555-555555555555",
+      takeId: "66666666-6666-4666-8666-666666666666",
+    });
+
+    expect(rpc).toHaveBeenCalledWith("approve_shot", {
+      target_production_id: "22222222-2222-4222-8222-222222222222",
+      target_shot_id: "55555555-5555-4555-8555-555555555555",
+      target_take_id: "66666666-6666-4666-8666-666666666666",
+    });
   });
 });

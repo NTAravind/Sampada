@@ -41,12 +41,9 @@ export async function requireProductionCapability(
   productionId: string,
   capability: ProductionCapability,
 ): Promise<ProductionRole> {
-  return requireProductionCapabilityAny(
-    supabase,
-    userId,
-    productionId,
-    [capability],
-  );
+  return requireProductionCapabilityAny(supabase, userId, productionId, [
+    capability,
+  ]);
 }
 
 export async function requireProductionCapabilityAny(

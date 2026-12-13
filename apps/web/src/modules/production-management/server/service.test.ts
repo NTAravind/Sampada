@@ -1,7 +1,4 @@
-import type {
-  CallSheetDto,
-  TaskDto,
-} from "@sampada/types";
+import type { CallSheetDto, ShotDto, TakeDto, TaskDto } from "@sampada/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
@@ -22,6 +19,9 @@ const taskId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const callSheetId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const crewMemberId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const categoryId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const sceneId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+const shotId = "10101010-1010-4101-8101-101010101010";
+const takeId = "20202020-2020-4202-8202-202020202020";
 
 function taskFixture(overrides: Partial<TaskDto> = {}): TaskDto {
   return {
@@ -57,9 +57,7 @@ function taskFixture(overrides: Partial<TaskDto> = {}): TaskDto {
   };
 }
 
-function callSheetFixture(
-  overrides: Partial<CallSheetDto> = {},
-): CallSheetDto {
+function callSheetFixture(overrides: Partial<CallSheetDto> = {}): CallSheetDto {
   return {
     id: callSheetId,
     productionId,
@@ -112,6 +110,46 @@ function callSheetFixture(
   };
 }
 
+function shotFixture(overrides: Partial<ShotDto> = {}): ShotDto {
+  return {
+    id: shotId,
+    productionId,
+    sceneId,
+    shotNumber: "01A",
+    description: "Wide of the ghat at dawn.",
+    framing: "Wide",
+    lensRig: "24mm",
+    productionMethod: "PRACTICAL",
+    cameraRollCard: "A001",
+    continuityNotes: null,
+    shootingStatus: "YET_TO_SHOOT",
+    approvedBy: null,
+    approvedAt: null,
+    createdBy: "30303030-3030-4303-8303-303030303030",
+    createdAt: "2026-12-11T00:00:00.000Z",
+    updatedAt: "2026-12-11T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function takeFixture(overrides: Partial<TakeDto> = {}): TakeDto {
+  return {
+    id: takeId,
+    productionId,
+    shotId,
+    takeNumber: 1,
+    clipFilename: "ghat_dawn_t01.mp4",
+    cameraIdentifier: "Camera A",
+    recordingMetadata: null,
+    takeNotes: null,
+    isFinal: false,
+    createdBy: "30303030-3030-4303-8303-303030303030",
+    createdAt: "2026-12-11T00:00:00.000Z",
+    updatedAt: "2026-12-11T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
 function createRepository(
   overrides: Partial<ProductionManagementRepositoryContract> = {},
 ): ProductionManagementRepositoryContract {
@@ -150,6 +188,17 @@ function createRepository(
     updateCallSheet: vi.fn(async () => null),
     duplicateCallSheet: vi.fn(async () => null),
     deleteCallSheet: vi.fn(async () => null),
+    listShots: vi.fn(async () => ({ rows: [], total: 0 })),
+    findShot: vi.fn(async () => null),
+    createShot: vi.fn(),
+    updateShot: vi.fn(async () => null),
+    deleteShot: vi.fn(async () => null),
+    listTakes: vi.fn(async () => ({ rows: [], total: 0 })),
+    findTake: vi.fn(async () => null),
+    createTake: vi.fn(),
+    updateTake: vi.fn(async () => null),
+    deleteTake: vi.fn(async () => null),
+    approveShot: vi.fn(),
     ...overrides,
   } as ProductionManagementRepositoryContract;
 }
@@ -268,19 +317,173 @@ describe("ProductionManagementService", () => {
       pageSize: 25,
     });
 
-    expect(authorization.requireProductionCapabilityAny).toHaveBeenNthCalledWith(
+    expect(
+      authorization.requireProductionCapabilityAny,
+    ).toHaveBeenNthCalledWith(1, expect.anything(), "user-id", productionId, [
+      "tasks.read",
+      "tasks.assigned.read",
+    ]);
+    expect(
+      authorization.requireProductionCapabilityAny,
+    ).toHaveBeenNthCalledWith(2, expect.anything(), "user-id", productionId, [
+      "schedules.read",
+      "schedules.assigned.read",
+    ]);
+  });
+
+  it("gates shooting reads, writes, and approval with distinct capabilities", async () => {
+    const repository = createRepository({
+      createShot: vi.fn(async () => shotFixture()),
+      createTake: vi.fn(async () => takeFixture()),
+      approveShot: vi.fn(async () =>
+        shotFixture({ shootingStatus: "FINAL_OK" }),
+      ),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.listShots(productionId, { page: 1, pageSize: 25 });
+    await service.createShot(productionId, {
+      sceneId,
+      shotNumber: "01A",
+      description: "Wide of the ghat at dawn.",
+    });
+    await service.createTake(productionId, {
+      shotId,
+      takeNumber: 1,
+      clipFilename: "ghat_dawn_t01.mp4",
+    });
+    await service.approveShot(productionId, shotId, { takeId });
+
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
       1,
       expect.anything(),
       "user-id",
       productionId,
-      ["tasks.read", "tasks.assigned.read"],
+      "shooting.read",
     );
-    expect(authorization.requireProductionCapabilityAny).toHaveBeenNthCalledWith(
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
       2,
       expect.anything(),
       "user-id",
       productionId,
-      ["schedules.read", "schedules.assigned.read"],
+      "shooting.manage",
     );
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      3,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "shooting.manage",
+    );
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      4,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "shots.approve",
+    );
+    // The approver is never supplied by the caller; only the take is chosen.
+    expect(repository.approveShot).toHaveBeenCalledWith(productionId, {
+      shotId,
+      takeId,
+    });
+  });
+
+  it("merges partial shot updates with the persisted shot", async () => {
+    const current = shotFixture();
+    const repository = createRepository({
+      findShot: vi.fn(async () => current),
+      updateShot: vi.fn(async () => current),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateShot(productionId, shotId, {
+      framing: "Close-up",
+      continuityNotes: null,
+    });
+
+    expect(repository.updateShot).toHaveBeenCalledWith(productionId, shotId, {
+      sceneId: current.sceneId,
+      shotNumber: current.shotNumber,
+      description: current.description,
+      framing: "Close-up",
+      lensRig: current.lensRig,
+      productionMethod: current.productionMethod,
+      cameraRollCard: current.cameraRollCard,
+      continuityNotes: null,
+      shootingStatus: current.shootingStatus,
+      approvedBy: current.approvedBy,
+      approvedAt: current.approvedAt,
+    });
+  });
+
+  it("keeps omitted take fields and forwards the final-take flag", async () => {
+    const current = takeFixture();
+    const repository = createRepository({
+      findTake: vi.fn(async () => current),
+      updateTake: vi.fn(async () => current),
+      createTake: vi.fn(async () => takeFixture({ isFinal: true })),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateTake(productionId, takeId, {
+      takeNotes: "Clean take.",
+    });
+    await service.createTake(productionId, {
+      shotId,
+      takeNumber: 2,
+      clipFilename: "ghat_dawn_t02.mp4",
+      isFinal: true,
+    });
+
+    expect(repository.updateTake).toHaveBeenCalledWith(productionId, takeId, {
+      shotId: current.shotId,
+      takeNumber: current.takeNumber,
+      clipFilename: current.clipFilename,
+      cameraIdentifier: current.cameraIdentifier,
+      recordingMetadata: current.recordingMetadata,
+      takeNotes: "Clean take.",
+      isFinal: current.isFinal,
+    });
+    expect(repository.createTake).toHaveBeenCalledWith(productionId, {
+      shotId,
+      takeNumber: 2,
+      clipFilename: "ghat_dawn_t02.mp4",
+      cameraIdentifier: null,
+      recordingMetadata: null,
+      takeNotes: null,
+      isFinal: true,
+    });
+  });
+
+  it("returns the deleted id for shot and take removals", async () => {
+    const repository = createRepository({
+      deleteShot: vi.fn(async () => shotId),
+      deleteTake: vi.fn(async () => takeId),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await expect(service.removeShot(productionId, shotId)).resolves.toEqual({
+      id: shotId,
+    });
+    await expect(service.removeTake(productionId, takeId)).resolves.toEqual({
+      id: takeId,
+    });
   });
 });

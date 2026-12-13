@@ -52,14 +52,8 @@ export function ResourceError({
   return (
     <div className="border border-white/25 bg-panel p-5" role="alert">
       <p className="text-sm font-semibold">This view could not be loaded.</p>
-      <p className="mt-2 text-sm text-white/60">
-        {getApiErrorMessage(error)}
-      </p>
-      <Button
-        className="mt-5"
-        variant="secondary"
-        onClick={onRetry}
-      >
+      <p className="mt-2 text-sm text-white/60">{getApiErrorMessage(error)}</p>
+      <Button className="mt-5" variant="secondary" onClick={onRetry}>
         Try again
       </Button>
     </div>

@@ -20,11 +20,7 @@ export async function POST(
       windowMs: 60_000,
     });
     const { productionId, callSheetId } = await context.params;
-    const input = await readOptionalJson(
-      request,
-      callSheetDuplicateSchema,
-      {},
-    );
+    const input = await readOptionalJson(request, callSheetDuplicateSchema, {});
     const service = new ProductionManagementService(supabase, user.id);
     return apiSuccess(
       await service.duplicateCallSheet(

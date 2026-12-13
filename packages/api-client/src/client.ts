@@ -3,6 +3,8 @@ import type {
   CastingActorListQuery,
   CrewMemberListQuery,
   SceneListQuery,
+  ShotListQuery,
+  TakeListQuery,
   TaskCategoryListQuery,
   TaskListQuery,
 } from "@sampada/types";
@@ -131,7 +133,10 @@ export function createSampadaClient(options: SampadaClientOptions) {
       headers.set("Authorization", `Bearer ${accessToken}`);
     }
 
-    if (requestOptions.body !== undefined && !(requestOptions.body instanceof FormData)) {
+    if (
+      requestOptions.body !== undefined &&
+      !(requestOptions.body instanceof FormData)
+    ) {
       headers.set("Content-Type", "application/json");
     }
 
@@ -348,10 +353,7 @@ export function createSampadaClient(options: SampadaClientOptions) {
           `/productions/${encodeURIComponent(productionId)}/task-categories`,
           { query },
         ),
-      create: (
-        productionId: string,
-        input: ApiSchemas["TaskCategoryCreate"],
-      ) =>
+      create: (productionId: string, input: ApiSchemas["TaskCategoryCreate"]) =>
         request<ApiSchemas["TaskCategorySuccess"]["data"]>(
           `/productions/${encodeURIComponent(productionId)}/task-categories`,
           { method: "POST", body: input },
@@ -391,7 +393,11 @@ export function createSampadaClient(options: SampadaClientOptions) {
         request<ApiSchemas["TaskSuccess"]["data"]>(
           `/productions/${encodeURIComponent(productionId)}/tasks/${encodeURIComponent(taskId)}`,
         ),
-      update: (productionId: string, taskId: string, input: ApiSchemas["TaskUpdate"]) =>
+      update: (
+        productionId: string,
+        taskId: string,
+        input: ApiSchemas["TaskUpdate"],
+      ) =>
         request<ApiSchemas["TaskSuccess"]["data"]>(
           `/productions/${encodeURIComponent(productionId)}/tasks/${encodeURIComponent(taskId)}`,
           { method: "PATCH", body: input },
@@ -435,7 +441,9 @@ export function createSampadaClient(options: SampadaClientOptions) {
       ) => {
         const formData = new FormData();
         const resolvedFileName =
-          fileName ?? ("name" in file ? file.name : undefined) ?? "casting-photo";
+          fileName ??
+          ("name" in file ? file.name : undefined) ??
+          "casting-photo";
         formData.append("file", file as Blob, resolvedFileName);
 
         return request<ApiSchemas["CastingActorSuccess"]["data"]>(
@@ -477,6 +485,77 @@ export function createSampadaClient(options: SampadaClientOptions) {
       remove: (productionId: string, sceneId: string) =>
         request<DeleteResult>(
           `/productions/${encodeURIComponent(productionId)}/scenes/${encodeURIComponent(sceneId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    shots: {
+      list: (productionId: string, query: ShotListQuery = {}) =>
+        request<ApiSchemas["ShotListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/shots`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["ShotCreate"]) =>
+        request<ApiSchemas["ShotSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/shots`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, shotId: string) =>
+        request<ApiSchemas["ShotSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/shots/${encodeURIComponent(shotId)}`,
+        ),
+      update: (
+        productionId: string,
+        shotId: string,
+        input: ApiSchemas["ShotUpdate"],
+      ) =>
+        request<ApiSchemas["ShotSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/shots/${encodeURIComponent(shotId)}`,
+          { method: "PATCH", body: input },
+        ),
+      approve: (
+        productionId: string,
+        shotId: string,
+        input: ApiSchemas["ShotApproval"],
+      ) =>
+        request<ApiSchemas["ShotSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/shots/${encodeURIComponent(shotId)}/approve`,
+          { method: "POST", body: input },
+        ),
+      remove: (productionId: string, shotId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/shots/${encodeURIComponent(shotId)}`,
+          { method: "DELETE" },
+        ),
+    },
+
+    takes: {
+      list: (productionId: string, query: TakeListQuery = {}) =>
+        request<ApiSchemas["TakeListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/takes`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["TakeCreate"]) =>
+        request<ApiSchemas["TakeSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/takes`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, takeId: string) =>
+        request<ApiSchemas["TakeSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/takes/${encodeURIComponent(takeId)}`,
+        ),
+      update: (
+        productionId: string,
+        takeId: string,
+        input: ApiSchemas["TakeUpdate"],
+      ) =>
+        request<ApiSchemas["TakeSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/takes/${encodeURIComponent(takeId)}`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, takeId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/takes/${encodeURIComponent(takeId)}`,
           { method: "DELETE" },
         ),
     },

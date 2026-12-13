@@ -81,15 +81,15 @@ All Phase 2 routes are nested under a production ID. `productionId` and every re
 
 ### Crew
 
-| Method   | Path                                                       | Required authority                       | Purpose                                      |
-| -------- | ---------------------------------------------------------- | ---------------------------------------- | -------------------------------------------- |
-| `GET`    | `/productions/:productionId/crew`                          | `crew.read`                              | List/filter the broad crew directory        |
-| `POST`   | `/productions/:productionId/crew`                          | `crew.manage`                            | Create a crew record                         |
-| `GET`    | `/productions/:productionId/crew/me`                       | `crew.self.read`                         | Read the caller's linked crew profile       |
-| `GET`    | `/productions/:productionId/crew/:crewMemberId`            | `crew.read`                              | Read one crew record                        |
-| `PATCH`  | `/productions/:productionId/crew/:crewMemberId`            | `crew.manage`                            | Update one crew record                      |
-| `DELETE` | `/productions/:productionId/crew/:crewMemberId`            | `crew.manage`                            | Delete one crew record                      |
-| `PATCH`  | `/productions/:productionId/crew/:crewMemberId/availability` | `crew.availability.manage`               | Update a crew record's availability         |
+| Method   | Path                                                         | Required authority         | Purpose                               |
+| -------- | ------------------------------------------------------------ | -------------------------- | ------------------------------------- |
+| `GET`    | `/productions/:productionId/crew`                            | `crew.read`                | List/filter the broad crew directory  |
+| `POST`   | `/productions/:productionId/crew`                            | `crew.manage`              | Create a crew record                  |
+| `GET`    | `/productions/:productionId/crew/me`                         | `crew.self.read`           | Read the caller's linked crew profile |
+| `GET`    | `/productions/:productionId/crew/:crewMemberId`              | `crew.read`                | Read one crew record                  |
+| `PATCH`  | `/productions/:productionId/crew/:crewMemberId`              | `crew.manage`              | Update one crew record                |
+| `DELETE` | `/productions/:productionId/crew/:crewMemberId`              | `crew.manage`              | Delete one crew record                |
+| `PATCH`  | `/productions/:productionId/crew/:crewMemberId/availability` | `crew.availability.manage` | Update a crew record's availability   |
 
 A `CREW_MEMBER` receives `crew.self.read` and `crew.availability.manage`, but not `crew.read`. The database additionally restricts a crew member's availability update to the crew record linked to the caller's own production membership.
 
@@ -97,13 +97,13 @@ Crew list filters are `department`, `availability`, `search`, and `sort` (`name`
 
 ### Task categories
 
-| Method   | Path                                                               | Required authority | Purpose                         |
-| -------- | ------------------------------------------------------------------ | ------------------ | ------------------------------- |
-| `GET`    | `/productions/:productionId/task-categories`                        | Broad or assigned task read | List task categories |
-| `POST`   | `/productions/:productionId/task-categories`                        | `tasks.manage`     | Create a category               |
-| `GET`    | `/productions/:productionId/task-categories/:taskCategoryId`        | Broad or assigned task read | Read one category |
-| `PATCH`  | `/productions/:productionId/task-categories/:taskCategoryId`        | `tasks.manage`     | Update one category             |
-| `DELETE` | `/productions/:productionId/task-categories/:taskCategoryId`        | `tasks.manage`     | Delete one unused category      |
+| Method   | Path                                                         | Required authority          | Purpose                    |
+| -------- | ------------------------------------------------------------ | --------------------------- | -------------------------- |
+| `GET`    | `/productions/:productionId/task-categories`                 | Broad or assigned task read | List task categories       |
+| `POST`   | `/productions/:productionId/task-categories`                 | `tasks.manage`              | Create a category          |
+| `GET`    | `/productions/:productionId/task-categories/:taskCategoryId` | Broad or assigned task read | Read one category          |
+| `PATCH`  | `/productions/:productionId/task-categories/:taskCategoryId` | `tasks.manage`              | Update one category        |
+| `DELETE` | `/productions/:productionId/task-categories/:taskCategoryId` | `tasks.manage`              | Delete one unused category |
 
 Every production is seeded with these four default categories:
 
@@ -116,13 +116,13 @@ Task-category list filters are `search` and `sort` (`name`, `sortOrder`, `create
 
 ### Tasks
 
-| Method   | Path                                                | Required authority                  | Purpose                         |
-| -------- | --------------------------------------------------- | ----------------------------------- | ------------------------------- |
-| `GET`    | `/productions/:productionId/tasks`                  | Broad or assigned task read         | List tasks                      |
-| `POST`   | `/productions/:productionId/tasks`                  | `tasks.manage`                      | Create a task                   |
-| `GET`    | `/productions/:productionId/tasks/:taskId`          | Broad or assigned task read         | Read one task                   |
-| `PATCH`  | `/productions/:productionId/tasks/:taskId`          | `tasks.manage`                      | Update one task                 |
-| `DELETE` | `/productions/:productionId/tasks/:taskId`          | `tasks.manage`                      | Delete one task                 |
+| Method   | Path                                       | Required authority          | Purpose         |
+| -------- | ------------------------------------------ | --------------------------- | --------------- |
+| `GET`    | `/productions/:productionId/tasks`         | Broad or assigned task read | List tasks      |
+| `POST`   | `/productions/:productionId/tasks`         | `tasks.manage`              | Create a task   |
+| `GET`    | `/productions/:productionId/tasks/:taskId` | Broad or assigned task read | Read one task   |
+| `PATCH`  | `/productions/:productionId/tasks/:taskId` | `tasks.manage`              | Update one task |
+| `DELETE` | `/productions/:productionId/tasks/:taskId` | `tasks.manage`              | Delete one task |
 
 A task requires a category from the same production. It may include a due date, status, description, up to 100 unique crew assignee IDs, and ordered steps. On create, `assigneeCrewMemberIds` and `steps` become the initial complete lists. On update, each supplied array replaces the persisted list; an omitted array is retained.
 
@@ -130,14 +130,14 @@ Task list filters are `categoryId`, `status`, `assigneeCrewMemberId`, `dueFrom`,
 
 ### Casting
 
-| Method   | Path                                                        | Required authority | Purpose                                  |
-| -------- | ----------------------------------------------------------- | ------------------ | ---------------------------------------- |
-| `GET`    | `/productions/:productionId/casting`                        | `casting.read`     | List casting profiles                    |
-| `POST`   | `/productions/:productionId/casting`                        | `casting.manage`   | Create a casting profile                 |
-| `GET`    | `/productions/:productionId/casting/:castingActorId`        | `casting.read`     | Read one casting profile                 |
-| `PATCH`  | `/productions/:productionId/casting/:castingActorId`        | `casting.manage`   | Update one casting profile               |
-| `DELETE` | `/productions/:productionId/casting/:castingActorId`        | `casting.manage`   | Delete one casting profile               |
-| `POST`   | `/productions/:productionId/casting/:castingActorId/photo`  | `casting.manage`   | Upload or replace a private casting photo |
+| Method   | Path                                                       | Required authority | Purpose                                   |
+| -------- | ---------------------------------------------------------- | ------------------ | ----------------------------------------- |
+| `GET`    | `/productions/:productionId/casting`                       | `casting.read`     | List casting profiles                     |
+| `POST`   | `/productions/:productionId/casting`                       | `casting.manage`   | Create a casting profile                  |
+| `GET`    | `/productions/:productionId/casting/:castingActorId`       | `casting.read`     | Read one casting profile                  |
+| `PATCH`  | `/productions/:productionId/casting/:castingActorId`       | `casting.manage`   | Update one casting profile                |
+| `DELETE` | `/productions/:productionId/casting/:castingActorId`       | `casting.manage`   | Delete one casting profile                |
+| `POST`   | `/productions/:productionId/casting/:castingActorId/photo` | `casting.manage`   | Upload or replace a private casting photo |
 
 Casting list filters are `status`, `search`, and `sort` (`name`, `status`, `createdAt`, `updatedAt`).
 
@@ -152,28 +152,28 @@ Photos are stored in a private Supabase Storage bucket. The response contains ph
 
 ### Planning scenes
 
-| Method   | Path                                           | Required authority | Purpose                              |
-| -------- | ---------------------------------------------- | ------------------ | ------------------------------------ |
-| `GET`    | `/productions/:productionId/scenes`            | `scenes.read`      | List planning scenes                 |
-| `POST`   | `/productions/:productionId/scenes`            | `scenes.manage`    | Create a planning scene              |
-| `GET`    | `/productions/:productionId/scenes/:sceneId`   | `scenes.read`      | Read one planning scene              |
-| `PATCH`  | `/productions/:productionId/scenes/:sceneId`   | `scenes.manage`    | Update one planning scene            |
-| `DELETE` | `/productions/:productionId/scenes/:sceneId`   | `scenes.manage`    | Delete one unreferenced scene        |
+| Method   | Path                                         | Required authority | Purpose                       |
+| -------- | -------------------------------------------- | ------------------ | ----------------------------- |
+| `GET`    | `/productions/:productionId/scenes`          | `scenes.read`      | List planning scenes          |
+| `POST`   | `/productions/:productionId/scenes`          | `scenes.manage`    | Create a planning scene       |
+| `GET`    | `/productions/:productionId/scenes/:sceneId` | `scenes.read`      | Read one planning scene       |
+| `PATCH`  | `/productions/:productionId/scenes/:sceneId` | `scenes.manage`    | Update one planning scene     |
+| `DELETE` | `/productions/:productionId/scenes/:sceneId` | `scenes.manage`    | Delete one unreferenced scene |
 
-A scene contains a unique production-local scene number, slugline, optional location and script notes, and sort order. These are planning records for call sheets only. This endpoint does not implement Phase 3 shots, takes, camera clip records, or shot approval.
+A scene contains a unique production-local scene number, slugline, optional location and script notes, and sort order. These are planning records for call sheets and the anchor for Phase 3 shots. Scenes themselves never carry shooting state.
 
 Scene list filters are `search` and `sort` (`sceneNumber`, `sortOrder`, `createdAt`, `updatedAt`).
 
 ### Call sheets
 
-| Method   | Path                                                          | Required authority                  | Purpose                              |
-| -------- | ------------------------------------------------------------- | ----------------------------------- | ------------------------------------ |
-| `GET`    | `/productions/:productionId/call-sheets`                       | Broad or assigned schedule read     | List call sheets                     |
-| `POST`   | `/productions/:productionId/call-sheets`                       | `schedules.manage`                  | Create a call sheet                  |
-| `GET`    | `/productions/:productionId/call-sheets/:callSheetId`          | Broad or assigned schedule read     | Read one call sheet                  |
-| `PATCH`  | `/productions/:productionId/call-sheets/:callSheetId`          | `schedules.manage`                  | Update one call sheet                |
-| `DELETE` | `/productions/:productionId/call-sheets/:callSheetId`          | `schedules.manage`                  | Delete one call sheet                |
-| `POST`   | `/productions/:productionId/call-sheets/:callSheetId/duplicate` | `schedules.manage`                  | Duplicate one call sheet             |
+| Method   | Path                                                            | Required authority              | Purpose                  |
+| -------- | --------------------------------------------------------------- | ------------------------------- | ------------------------ |
+| `GET`    | `/productions/:productionId/call-sheets`                        | Broad or assigned schedule read | List call sheets         |
+| `POST`   | `/productions/:productionId/call-sheets`                        | `schedules.manage`              | Create a call sheet      |
+| `GET`    | `/productions/:productionId/call-sheets/:callSheetId`           | Broad or assigned schedule read | Read one call sheet      |
+| `PATCH`  | `/productions/:productionId/call-sheets/:callSheetId`           | `schedules.manage`              | Update one call sheet    |
+| `DELETE` | `/productions/:productionId/call-sheets/:callSheetId`           | `schedules.manage`              | Delete one call sheet    |
+| `POST`   | `/productions/:productionId/call-sheets/:callSheetId/duplicate` | `schedules.manage`              | Duplicate one call sheet |
 
 A call sheet includes the shooting date, day label, crew call, optional first shot/wrap/basecamp/weather/sunset/hospital/notes/status, and three nested lists:
 
@@ -195,6 +195,48 @@ The duplicate request body is optional:
 Duplication copies the source sheet's fields and all nested scene, crew, and cast assignments. The overrides are optional: an omitted date preserves the source date, and an omitted label receives a generated unique copy label.
 
 Call-sheet list filters are `status`, `shootingDate`, and `sort` (`shootingDate`, `dayLabel`, `status`, `createdAt`, `updatedAt`).
+
+## Phase 3 endpoints
+
+All Phase 3 routes are nested under a production ID. `productionId`, `sceneId`, `shotId`, and `takeId` are UUIDs.
+
+### Shots
+
+| Method   | Path                                       | Required authority | Purpose                       |
+| -------- | ------------------------------------------ | ------------------ | ----------------------------- |
+| `GET`    | `/productions/:productionId/shots`         | `shooting.read`    | List shots                    |
+| `POST`   | `/productions/:productionId/shots`         | `shooting.manage`  | Create a shot                 |
+| `GET`    | `/productions/:productionId/shots/:shotId` | `shooting.read`    | Read one shot                 |
+| `PATCH`  | `/productions/:productionId/shots/:shotId` | `shooting.manage`  | Update one shot               |
+| `DELETE` | `/productions/:productionId/shots/:shotId` | `shooting.manage`  | Delete one shot and its takes |
+
+A shot belongs to a planning scene and requires `sceneId`, `shotNumber`, and `description`. Optional fields are `framing`, `lensRig`, `productionMethod` (`PRACTICAL`, `HYBRID`, `FULL_VFX`), `cameraRollCard`, and `continuityNotes`. New shots start at `YET_TO_SHOOT`; `shootingStatus` on update accepts `YET_TO_SHOOT`, `ONGOING`, `FINAL_OK`, or `RETAKE`. `shootingStatus`, `approvedBy`, and `approvedAt` are accepted only on update; approval state changes through the approval endpoint.
+
+Shot list filters are `sceneId`, `shootingStatus`, `search`, and `sort` (`shotNumber`, `shootingStatus`, `createdAt`, `updatedAt`).
+
+### Takes
+
+| Method   | Path                                       | Required authority | Purpose         |
+| -------- | ------------------------------------------ | ------------------ | --------------- |
+| `GET`    | `/productions/:productionId/takes`         | `shooting.read`    | List takes      |
+| `POST`   | `/productions/:productionId/takes`         | `shooting.manage`  | Record a take   |
+| `GET`    | `/productions/:productionId/takes/:takeId` | `shooting.read`    | Read one take   |
+| `PATCH`  | `/productions/:productionId/takes/:takeId` | `shooting.manage`  | Update one take |
+| `DELETE` | `/productions/:productionId/takes/:takeId` | `shooting.manage`  | Delete one take |
+
+A take belongs to a shot and requires `shotId`, a positive integer `takeNumber`, and a `clipFilename`. Optional fields are `cameraIdentifier`, `recordingMetadata` (JSON object or `null`), `takeNotes`, and `isFinal`. Clip filenames are recorded metadata; no media file is uploaded.
+
+Take list filters are `shotId`, `isFinal` (`"true"` or `"false"`), and `sort` (`takeNumber`, `isFinal`, `createdAt`, `updatedAt`).
+
+### Shot approval
+
+| Method | Path                                               | Required authority | Purpose                       |
+| ------ | -------------------------------------------------- | ------------------ | ----------------------------- |
+| `POST` | `/productions/:productionId/shots/:shotId/approve` | `shots.approve`    | Approve a shot against a take |
+
+The body is `{ "takeId": "<uuid>" }`. The take must belong to the shot; otherwise the API returns `409 CONFLICT`. On success the shot becomes `FINAL_OK`, the take is marked final, `approved_by`/`approved_at` are set from the verified caller, and an audit/event pair is written in the same transaction. Approving an already-approved shot with its final take is idempotent and does not duplicate audit rows. Callers without `shots.approve` receive `403 FORBIDDEN`.
+
+Updates use the Phase 2 convention: the service merges the partial body with the existing record and sends a complete row to the update RPC, so omitted fields keep their current values while an explicit `null` clears a nullable column.
 
 ## Assigned-scope behavior
 
@@ -318,38 +360,45 @@ Acceptance requires a valid, unexpired, pending token and an authenticated user 
 
 Sensitive operations use a process-local limiter keyed by authenticated user and operation:
 
-| Operation                         | Limit                  |
-| --------------------------------- | ---------------------- |
-| Create production                 | 10 per user per minute |
-| Create invitation                 | 20 per user per minute |
-| Accept invitation                 | 30 per user per minute |
-| Create crew record                | 30 per user per minute |
-| Update crew record                | 60 per user per minute |
-| Delete crew record                | 30 per user per minute |
-| Update crew availability           | 60 per user per minute |
-| Create task category              | 30 per user per minute |
-| Update task category              | 60 per user per minute |
-| Delete task category              | 30 per user per minute |
-| Create task                       | 60 per user per minute |
-| Update task                       | 120 per user per minute |
-| Delete task                       | 60 per user per minute |
-| Create casting profile            | 30 per user per minute |
-| Update casting profile            | 60 per user per minute |
-| Delete casting profile            | 30 per user per minute |
-| Upload casting photo              | 20 per user per minute |
-| Create planning scene             | 60 per user per minute |
-| Update planning scene             | 120 per user per minute |
-| Delete planning scene             | 60 per user per minute |
-| Create call sheet                 | 30 per user per minute |
-| Update call sheet                 | 60 per user per minute |
-| Delete call sheet                 | 30 per user per minute |
-| Duplicate call sheet              | 30 per user per minute |
+| Operation                | Limit                   |
+| ------------------------ | ----------------------- |
+| Create production        | 10 per user per minute  |
+| Create invitation        | 20 per user per minute  |
+| Accept invitation        | 30 per user per minute  |
+| Create crew record       | 30 per user per minute  |
+| Update crew record       | 60 per user per minute  |
+| Delete crew record       | 30 per user per minute  |
+| Update crew availability | 60 per user per minute  |
+| Create task category     | 30 per user per minute  |
+| Update task category     | 60 per user per minute  |
+| Delete task category     | 30 per user per minute  |
+| Create task              | 60 per user per minute  |
+| Update task              | 120 per user per minute |
+| Delete task              | 60 per user per minute  |
+| Create casting profile   | 30 per user per minute  |
+| Update casting profile   | 60 per user per minute  |
+| Delete casting profile   | 30 per user per minute  |
+| Upload casting photo     | 20 per user per minute  |
+| Create planning scene    | 60 per user per minute  |
+| Update planning scene    | 120 per user per minute |
+| Delete planning scene    | 60 per user per minute  |
+| Create call sheet        | 30 per user per minute  |
+| Update call sheet        | 60 per user per minute  |
+| Delete call sheet        | 30 per user per minute  |
+| Duplicate call sheet     | 30 per user per minute  |
+| Create shot              | 60 per user per minute  |
+| Update shot              | 120 per user per minute |
+| Delete shot              | 60 per user per minute  |
+| Approve shot             | 60 per user per minute  |
+| Record take              | 60 per user per minute  |
+| Update take              | 120 per user per minute |
+| Delete take              | 60 per user per minute  |
 
 A limited request returns `429 RATE_LIMITED` with `retryAfterSeconds` in `details`. The limiter is intentionally process-local; a multi-instance deployment requires a shared store.
 
 ## Isolation behavior
 
-A caller who is not a member of a production receives `404 NOT_FOUND` for that production or its resources. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`. Cross-production task/category/scene/crew/cast references are rejected by the database transaction and surface as a safe conflict error.
+A caller who is not a member of a production receives `404 NOT_FOUND` for that production or its resources. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`. Cross-production task/category/scene/crew/cast/shot/take references are rejected by the database transaction and surface as a safe conflict error.
 
 ## Shared client
 
@@ -369,9 +418,9 @@ The client:
 - applies a configurable timeout (default 15 seconds);
 - unwraps successful envelopes;
 - throws `SampadaApiError` with code, status, message, and optional details;
-- exposes Phase 1 methods plus `crew`, `taskCategories`, `tasks`, `casting`, `scenes`, and `callSheets` resource groups.
+- exposes Phase 1 methods plus `crew`, `taskCategories`, `tasks`, `casting`, `scenes`, `callSheets`, `shots`, and `takes` resource groups.
 
-The mobile client can call Phase 2 methods, but no mobile Phase 2 screen currently invokes them.
+Web and mobile both invoke these resource groups from their production-management screens.
 
 ## Contract workflow
 

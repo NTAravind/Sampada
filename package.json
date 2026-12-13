@@ -13,6 +13,7 @@
     "typecheck": "turbo typecheck",
     "test": "turbo test",
     "test:integration": "pnpm --filter @sampada/web test:integration",
+    "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "openapi:generate": "pnpm --filter @sampada/api-client openapi:generate",
@@ -23,6 +24,7 @@
     "db:types": "pnpm --filter @sampada/web db:types"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "eslint-config-prettier": "10.2.0",
     "openapi-typescript": "7.13.0",
     "prettier": "3.10.2",

@@ -80,7 +80,10 @@ describe("createSampadaClient", () => {
       new Response(
         JSON.stringify({
           success: true,
-          data: { items: [], pageInfo: { page: 1, pageSize: 25, total: 0, totalPages: 0 } },
+          data: {
+            items: [],
+            pageInfo: { page: 1, pageSize: 25, total: 0, totalPages: 0 },
+          },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),

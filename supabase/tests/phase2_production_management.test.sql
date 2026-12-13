@@ -2,7 +2,7 @@ create extension if not exists pgtap with schema extensions;
 
 begin;
 
-select extensions.plan(95);
+select extensions.plan(94);
 
 insert into auth.users (
   id,
@@ -259,12 +259,8 @@ select extensions.is(
   'every mutable Phase 2 table has an updated-at trigger'
 );
 
--- 08
-select extensions.is(
-  to_regclass('public.shots')::text,
-  null,
-  'Phase 2 does not introduce Phase 3 shots'
-);
+-- 08 (removed): the Phase 2 suite no longer asserts anything about Phase 3
+-- shooting tables; those belong to phase3_shooting_workflow.test.sql.
 
 -- 09
 select extensions.is(

@@ -1,123 +1,256 @@
 # Development Progress
 
-Last updated: 2026-12-11
+Last updated: 2026-12-13
 
 ## Current phase
 
-**Phase 1 — Foundation: implemented and locally verified.**
+**Phase 3 — Shooting Workflow: database, API, database tests, shared client, and web/mobile screens implemented and locally verified.**
 
-Phase 2 has not started. No crew, casting, task, call-sheet, shooting, finance, moodboard, channel, or media module has been added.
+The implemented Phase 3 scope is:
 
-## Completed modules
+- `shots` under a planning scene with framing, lens rig, production method, camera roll/card, continuity notes, and shooting status;
+- `takes` per shot with take number, clip filename, camera identifier, recording metadata, notes, and final-take flag;
+- shot approval against one of its takes (`FINAL_OK`) with approver, timestamp, and audit/event writes;
+- create/read/update/delete RPCs for shots and takes plus an idempotent `approve_shot`, all capability-gated;
+- `/api/v1` shots/takes/approval routes, shared typed-client methods, and web/mobile shooting screens.
 
-### Repository and tooling
+Phase 3 does not add Realtime subscriptions in application code or media upload: `shots` and `takes` are members of the `supabase_realtime` publication, and clip filenames are recorded metadata only.
+
+Phase 1 and Phase 2 remain fully implemented as described below.
+
+## Implemented modules
+
+### Phase 1 — Foundation
 
 - Converted the original Next.js scaffold to a pnpm 12 + Turborepo workspace.
 - Added `apps/web`, `apps/mobile`, and shared `api-client`, `types`, `validators`, `config`, and `design-tokens` packages.
 - Added root ESLint/TypeScript/Prettier configuration and removed the obsolete npm lockfile.
 - Added shared source exports, Next `transpilePackages`, and Expo Metro workspace watching.
 - Resolved workspace peer-dependency conflicts.
+- Added Supabase Auth profile triggers, production/membership/invitation schema, RLS, and audited transactional operations.
+- Added final-owner protection, cascade-safe deletion, and retained audit/event history.
+- Added web sign-up/sign-in, production/member/invitation workflows, mobile sign-in/session persistence/production selection, and the shared bearer-authenticated API client.
+- Added the OpenAPI 3.1 contract and generated client types.
 
-### Supabase foundation
+### Phase 2 — Database and authorization
 
-- Added ordered SQL migrations for profiles, productions, memberships, invitations, audit logs, and production events.
-- Added Auth profile triggers, timestamps, indexes, constraints, role/capability helpers, and RLS policies.
-- Added audited transactional RPCs for production creation/update/deletion, member role/removal, invitation creation, and invitation acceptance.
-- Revoked direct authenticated writes to state-changing tables and profiles.
-- Added final-owner protection and cascade-safe deletion with retained audit/event history.
-- Consolidated equivalent audit/event read policies to remove multiple-permissive-policy advisor warnings.
-- Regenerated `apps/web/src/lib/supabase/database.types.ts`.
+- Added `supabase/migrations/20261211085648_phase2_production_management.sql`.
+- Added 11 production-scoped tables: crew, task categories, tasks, task assignees, task steps, casting actors, planning scenes, call sheets, and the three call-sheet child tables.
+- Added seven Phase 2 enums for crew departments/availability, task/casting/call-sheet states, scene completion, and participant confirmation.
+- Added production-aware composite foreign keys, uniqueness constraints, indexes, updated-at triggers, and production-delete cleanup.
+- Seeded exactly four default task categories for every new and existing production.
+- Extended the centralized TypeScript and PostgreSQL capability matrices.
+- Added narrow `crew.self.read` and separate `tasks.assigned.read` / `schedules.assigned.read` capabilities.
+- Added production isolation and assigned-scope RLS for all Phase 2 tables and child rows.
+- Revoked direct authenticated writes to Phase 2 tables.
+- Added public `security invoker` mutation wrappers backed by private `security definer` implementations with fixed `search_path`.
+- Added transactional Phase 2 audit/event writes and call-sheet duplication history.
+- Added the private `casting-photos` storage bucket with MIME/size limits and production-scoped storage policies.
 
-### Authentication and API
+### Phase 2 — API and shared client
 
-- Added functional web sign-up, sign-in, confirmation handling, and sign-out.
-- Added server-side access-token verification using Supabase Auth.
-- Added a user-scoped Supabase client so RLS remains active in API operations.
-- Added consistent success/error envelopes, safe database-error mapping, request validation, and UUID/pagination parsing.
-- Added sensitive-endpoint rate limiting.
-- Added `/api/v1/health`, `/me`, production CRUD, member listing/role/removal, invitation creation, and invitation acceptance.
-- Defined the OpenAPI 3.1 contract in `docs/openapi.yaml` and generated client types.
+- Added crew list/create/self/get/update/availability/delete routes.
+- Added task-category list/create/get/update/delete routes.
+- Added task list/create/get/update/delete routes with assignee and step replacement semantics.
+- Added casting list/create/get/update/delete routes and multipart photo upload.
+- Added planning-scene list/create/get/update/delete routes.
+- Added call-sheet list/create/get/update/delete and duplication routes with nested assignment semantics.
+- Added shared Zod request/query validation for all Phase 2 resources.
+- Added Phase 2 methods to `@sampada/api-client`, including `FormData` photo upload.
+- Kept the OpenAPI contract and generated client types synchronized.
 
-### Shared client and clients
+### Phase 2 — Web and mobile clients
 
-- Added the shared typed API client with bearer authentication, timeout handling, response unwrapping, and typed errors.
-- Added the web production list/create and member/role/invitation workspace.
-- Added the Expo sign-in, secure session persistence, production picker, and selected-production shell.
-- Confirmed web and mobile both instantiate `@sampada/api-client` and target the same API contract.
+- Added a production-scoped web shell with role-aware navigation for overview, crew, tasks, casting, planning scenes, and call sheets.
+- Added functional web CRUD flows for crew records and availability, task categories/tasks, casting profiles, planning scenes, and call sheets, including call-sheet duplication and private photo upload.
+- Preserved the Phase 1 member/invitation workspace beneath the new production shell.
+- Added a mobile production hub with role-aware resource navigation.
+- Added mobile list, create, edit, and delete flows for crew, tasks, casting, planning scenes, and call sheets through the same shared typed client.
+- Mobile task and call-sheet entry accepts production-scoped IDs where compact forms cannot present a full relationship picker.
 
-### Security and tests
+### Phase 2 — Tests
 
-- Added centralized TypeScript capability mapping and PostgreSQL mirror.
-- Added pgTAP coverage for RLS isolation, direct-write denial, transactional operations, invitations, role checks, final-owner protection, and deletion/history retention.
-- Added API unit tests for envelopes, validation, and rate limiting.
-- Added shared validator, permission-mapping, and mobile production-query tests.
-- Added a local API integration suite using real Supabase Auth users and the shared typed client.
+- Added seven focused production-management unit tests across service and repository files.
+- Added seven Phase 2 API integration tests using real local Supabase Auth users and the shared typed client.
+- Added 94 pgTAP assertions in `supabase/tests/phase2_production_management.test.sql`.
+
+### Phase 3 — Database and authorization
+
+- Added `shots` and `takes` tables scoped by `production_id`, with `shots.scene_id` `ON DELETE RESTRICT`, `takes.shot_id` `ON DELETE CASCADE`, uniqueness per scene/shot, and check constraints.
+- Added `shooting_status` and `production_method` enums plus indexes on `(production_id, scene_id)`, `(production_id, shooting_status)`, and `takes(shot_id)`.
+- Extended the single production-delete cleanup path to remove takes, then shots, then scenes (the `shots.scene_id` restriction forces this order; a separate Phase 3 trigger would fire too late).
+- Added public `security invoker` wrappers over private `security definer` implementations for `create_shot`, `update_shot`, `delete_shot`, `create_take`, `update_take`, and `delete_take`, each with a fixed empty `search_path`.
+- Added `approve_shot`, which derives the approver from `auth.uid()`, requires `shots.approve`, requires the take to belong to the shot, marks the take final, sets `FINAL_OK`, and writes `shot.approved` audit/event rows; re-approval of an already-approved shot with its final take is a no-op.
+- Extended `create_take` with an optional `take_is_final` argument (the earlier seven-argument signature is dropped in the same migration).
+- Granted `SELECT` only on `shots`/`takes` with `shooting.read` RLS policies; direct writes stay revoked.
+- Added `shots` and `takes` to the `supabase_realtime` publication.
+- Added `20261213093000_phase3_hosted_catchup.sql`, an idempotent replay of the Phase 3 deltas the hosted project is missing.
+- Added `20261213100000_phase3_private_grants.sql`, restoring `EXECUTE` on the five private shooting RPCs for `authenticated` (the update/delete migration had revoked the default `PUBLIC` grant without re-granting it, so `security invoker` wrappers failed with `permission denied for function`).
+
+### Phase 3 — API and shared client
+
+- Added shot list/create/get/update/delete and approval routes under `/api/v1/productions/{productionId}/shots`.
+- Added take list/create/get/update/delete routes under `/api/v1/productions/{productionId}/takes`.
+- Gated reads with `shooting.read`, writes with `shooting.manage`, and approval with `shots.approve`; non-members receive `404`, capability failures `403`.
+- Added `shotCreateSchema`, `shotUpdateSchema`, `shotListQuerySchema`, `takeCreateSchema`, `takeUpdateSchema`, `takeListQuerySchema`, and `shotApprovalSchema` (`{ takeId }` only) to `@sampada/validators`.
+- Added `Shots`/`Takes` tags, five path items, and the `Shot`/`Take` schemas to `docs/openapi.yaml`; regenerated `packages/api-client/src/generated/openapi.ts`.
+- Added `shots` and `takes` resource groups to `@sampada/api-client`.
+- Added rate limits (60 create/delete/approve, 120 update per user per minute) to every Phase 3 mutating route.
+
+### Phase 3 — Web and mobile clients
+
+- Added the web `Shooting` screen at `/productions/{productionId}/shots`: status filter, search, shot create/edit, expandable take list with take create/edit/delete, and an approval action on each take row.
+- Registered the `shooting.read` navigation item and the `shooting.manage`/`shots.approve` action gating in the web production shell.
+- Added the mobile **Shooting** resource: shot list, shot form resolved by typing a scene number, expandable takes with take CRUD, and approval.
+- Added `ShotCard`/`TakeCard` mobile components and shot/take payload helpers alongside the existing Phase 2 cards/forms.
+
+### Browser end-to-end tests
+
+- Added `@playwright/test` at the workspace root with a shared configuration that builds and starts `apps/web` against the local Supabase stack; the local Supabase URL and publishable key are read from `supabase status -o env`, so no key material is stored in the repository.
+- Added four Playwright specs: sign-up and production creation (Phase 1), crew member and task creation (Phase 2), and shot creation, take recording, approval, and status filtering (Phase 3).
+- The suite caught a real defect: the web shot form always sent `shootingStatus`, which `ShotCreate` rejects, so every shot creation from the browser failed with a validation error. The payload builders now live in `apps/web/src/components/production-management/shot-payloads.ts`, omit the status on creation, and are covered by unit tests.
+- A second, intermittent defect surfaced when the task categories resolved after the form mounted: the form captured its default category once, so the select displayed a category while the submitted payload kept an empty id and the form rejected its own input. The task and shot forms now resolve their default category/scene at render and submit time, so a late-arriving list no longer breaks the form.
+
+### Phase 3 — Tests
+
+- Added 47 pgTAP assertions in `supabase/tests/phase3_shooting_workflow.test.sql` covering schema/enums, wrapper security attributes, direct-write denial, capability gates, CRUD, cross-production rejection, approval semantics/idempotency, cleanup order, publication membership, and execute grants. Approval audit/event counts are scoped to the test production and shot because the file runs with `set local role postgres` (RLS bypassed); the Phase 1 production-deletion event count is scoped to the test owner for the same reason.
+- Added seven Phase 3 API integration tests covering isolation, shot/take CRUD, invalid payloads, approval capability denial, cross-shot take rejection, approval success/idempotency, and deletion.
+- Added four Phase 3 service unit tests (capability gating, shot/take partial-update merging, final-take flag, removals) and two repository unit tests (`take_is_final` forwarding, `approve_shot` argument shape).
 
 ### Documentation
 
-- Added root `README.md`, `ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `SECURITY.md`, `DEVELOPMENT.md`, `DEVELOPMENT_PROGRESS.md`, and `.env.example`.
+- Updated `README.md`, `ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `SECURITY.md`, `DEVELOPMENT.md`, and `DEVELOPMENT_PROGRESS.md` for the actual Phase 2 and Phase 3 implementations.
+- Added the tracked `.env.example` with placeholders only.
 
 ## Verification record
 
-Final local verification run on 2026-12-11:
+The following local checks were run during the Phase 3 implementation and documentation verification pass:
 
-| Check                                                        | Result                                                |
-| ------------------------------------------------------------ | ----------------------------------------------------- |
-| `pnpm typecheck`                                             | Passed (6 workspace tasks)                            |
-| `pnpm lint`                                                  | Passed (10 workspace tasks, zero warnings)            |
-| `pnpm test`                                                  | Passed (5 test files, 23 tests total)                 |
-| `pnpm test:integration`                                      | Passed (real local Auth + RLS integration suite)      |
-| `pnpm build`                                                 | Passed (Next.js production build and Expo web export) |
-| `pnpm format:check`                                          | Passed                                                |
-| `pnpm peers check`                                           | Passed with no peer issues                            |
-| `pnpm openapi:generate`                                      | Passed; generated OpenAPI types are current           |
-| `pnpm db:types`                                              | Passed; generated database types are current          |
-| `supabase db reset --local`                                  | Passed; all four migrations applied                   |
-| `supabase test db supabase/tests/phase1_foundation.test.sql` | Passed (28 pgTAP tests)                               |
-| `supabase db lint --local --schema public`                   | Passed; no schema errors                              |
-| `supabase db advisors --local --type all`                    | Passed; no issues found                               |
-| `supabase db diff --local --schema public`                   | Passed; no schema drift                               |
-| `git diff --check`                                           | Passed                                                |
+| Check                    | Result                                                                                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm typecheck`         | Passed; 6 workspace typecheck tasks successful                                                                                                                              |
+| `pnpm lint`              | Passed; all workspace lint tasks successful with zero warnings                                                                                                              |
+| `pnpm test`              | Passed; 10 workspace test tasks successful (web: 33 unit tests)                                                                                                             |
+| `pnpm test:integration`  | Passed; 3 integration files, 15 tests against local Supabase Auth and the route handlers (`.env.integration.local`)                                                         |
+| `pnpm db:test`           | Passed; 3 pgTAP files, 169 assertions total                                                                                                                                 |
+| `pnpm build`             | Passed; Next.js production build (including `/productions/[productionId]/shots`) and Expo web export                                                                        |
+| `pnpm format:check`      | Passed; all matched files use Prettier code style                                                                                                                           |
+| `supabase db lint`       | Passed; no schema errors on the local database                                                                                                                              |
+| `supabase db advisors`   | Passed; no local issues reported                                                                                                                                            |
+| `git diff --check`       | Passed                                                                                                                                                                      |
+| Hosted Phase 3 migration | Applied to `musvexzjhqhbjvanpaus` over the Postgres connection after a `pg_dump` schema-and-data backup; verified in place with a rolled-back CRUD/authorization round trip |
+| `pnpm test:e2e`          | Passed; 4 Playwright browser tests against the local stack and a production build of the web app                                                                            |
+| Hosted HTTP smoke test   | Passed; hosted Auth sign-in → hosted PostgREST RPC → `/api/v1` production, scene, shot, take, approval, and cleanup                                                         |
 
-The API integration suite creates real local Auth users and verifies authentication, production CRUD, invitation acceptance and mismatch rejection, role enforcement, final-owner protection, member removal, production deletion, and cross-production denial. It now passes end to end.
+The hosted verification confirmed, against the live hosted database: all seven public Phase 3 wrappers with the expected signatures, `security invoker` over `security definer` implementations with `search_path = ''`, `EXECUTE` granted to `authenticated` on both layers, the approval idempotency guard (one audit row and one production event after a repeated approval), the consolidated production cleanup with the superseded `productions_cleanup_phase3` trigger and function removed, `CAMERA` denial of approval while `shooting.manage` updates succeed, outsider denial of deletes, and `delete_take`/`delete_shot`/`delete_production` returning the deleted identifiers. The verification transaction was rolled back, so hosted row counts are unchanged.
 
-## Pending work
+The hosted HTTP smoke test then exercised the full hosted path with a production build of `apps/web` started against the hosted project: hosted Auth sign-in (`POST /auth/v1/token`), a hosted PostgREST RPC call (`POST /rest/v1/rpc/create_production`), and the `/api/v1` routes for production, scene, shot, and take creation, listing, shot approval (`FINAL_OK`, `approvedBy` = the calling user, the take marked `is_final`), an idempotent second approval, and take/shot/scene/production deletion. The take and shot rows were re-read directly through hosted PostgREST to confirm the final state, and every record was deleted afterwards: hosted operational counts are back to the pre-verification values (`productions=10`, `shots=4`, `takes=2`, `production_members=18`, `scenes=12`), and the temporary Auth users were removed. The append-only audit trail keeps the verification records by design — `audit_logs` and `production_events` grew from 123 to 152 rows, with `production_id` set to `NULL` for the deleted verification productions.
 
-### Phase 1 acceptance checklist
+The Phase 3 integration suite covers authentication and production isolation for shots/takes, shot and take CRUD, invalid payloads, cross-production references, approval capability denial, cross-shot take rejection, approval success with final-take marking, idempotent re-approval, and deletion.
+
+The pgTAP suite independently covers Phase 1 foundation, Phase 2 schema/RLS/RPC/audit behavior, and Phase 3 schema shape, wrapper/function security attributes, direct-write denial, capability gates, approval semantics, cleanup order, and publication membership.
+
+Hosted advisors were also read for project `musvexzjhqhbjvanpaus`: security shows one pre-existing warning (leaked-password protection disabled in Auth settings), performance shows the pre-existing unindexed-FK/unused-index findings plus the Phase 3 foreign keys, and health reports no issues.
+
+## Client/UI status
+
+| Surface                             | Implemented                                                        | Verification / implementation status                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Phase 1 web workflows               | Sign-in, productions, members, roles, invitations                  | Browser E2E covers sign-up and production creation; member and invitation flows are untested                 |
+| Phase 1 mobile workflows            | Sign-in, secure session, production selection                      | Code-level checks only; native-device behavior was not run                                                   |
+| Phase 2 backend/API/database/client | Database, API, service/repository, and shared client               | Local unit, integration, database, type, lint, and build checks; hosted Phase 3 contract verified in place   |
+| Phase 2 web management screens      | Role-aware shell and CRUD flows for all Phase 2 resources          | Browser E2E covers crew and task creation; typecheck, lint, and build pass                                   |
+| Phase 2 mobile management screens   | Production hub and list/create/edit/delete resource flows          | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                |
+| Phase 3 backend/API/database/client | Shots/takes/approval database, API, service/repository, and client | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified |
+| Phase 3 web shooting screen         | Shot list/filter/form, take panel, approval action                 | Browser E2E covers shot creation, take recording, approval, and status filtering                             |
+| Phase 3 mobile shooting screen      | Shot list/form, nested takes, approval action                      | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                |
+
+Both clients invoke the same `@sampada/api-client` methods. The web client supports full nested call-sheet relationship editing; the compact mobile forms expose core call-sheet fields and copy/duplicate existing call sheets. The mobile shot form resolves a scene by typing its scene number because no picker component exists.
+
+## Acceptance checklist
+
+### Phase 1
 
 - [x] User can sign in.
 - [x] User can create a production.
 - [x] User can invite and add a member through the supported workflow.
 - [x] Membership roles are enforced by the API.
-- [x] Web and mobile retrieve the same production data through the shared API client.
+- [x] Web and mobile retrieve the same Phase 1 production data through the shared API client.
 - [x] Cross-production access is blocked by API, RLS, and database authorization.
 
-### Phase 2 and later (not started)
+### Phase 2 backend/API
 
-- Phase 2: crew directory, pre-production tasks, casting, call sheets.
-- Phase 3: scenes, shots, takes, camera clip logger, approval, Realtime updates.
+- [x] Crew records can be managed with production isolation.
+- [x] A crew member can read only their linked self profile and manage only their own availability.
+- [x] Task categories and tasks support CRUD, assignees, and ordered steps.
+- [x] Casting profiles support CRUD and private photo upload.
+- [x] Planning scenes support CRUD and reject cross-production references.
+- [x] Call sheets support nested assignments, retained/replacement update semantics, and duplication.
+- [x] Crew members receive assigned task/category and call-sheet scope without broad directory access.
+- [x] Phase 2 mutations are transactional and audited.
+- [x] The OpenAPI contract, generated types, and shared client cover the implemented routes.
+
+### Phase 3 backend/API
+
+- [x] Shots support CRUD under a planning scene with production isolation.
+- [x] Takes support CRUD under a shot, with cross-production shot references rejected.
+- [x] Shot approval requires `shots.approve`, accepts only a take of that shot, and is idempotent.
+- [x] Shot/take mutations are transactional and audited (`shot.*`, `take.*` actions).
+- [x] The OpenAPI contract, generated types, and shared client cover the Phase 3 routes.
+- [x] Web and mobile expose the shooting workflow through the shared client.
+
+### Phase 3 UI and deployment
+
+- [x] The web shooting screen implements shot and take CRUD plus approval.
+- [x] The mobile shooting resource implements shot and take CRUD plus approval.
+- [x] Browser E2E covers the Phase 1, Phase 2, and Phase 3 web workflows.
+- [ ] Native-device behavior is verified.
+- [x] Hosted Phase 3 catch-up SQL is applied and the hosted database contract is verified.
+- [x] Hosted Auth and API flows are verified end to end over HTTP (hosted Auth → hosted PostgREST → `/api/v1`, with cleanup).
+- [ ] Transactional invitation email is configured and verified.
+
+## Pending work
+
+### Next client task
+
+1. Extend the browser suite to casting photo upload, call-sheet duplication, and invitation acceptance.
+2. Verify the mobile flows on a physical iOS and Android device.
+3. Add richer mobile relationship pickers and native casting-photo selection when those platform interactions are validated on-device.
+
+### Later phases
+
 - Phase 4: editor cut list, statuses, notes, CSV/EDL-compatible summaries.
 - Phase 5: VFX/department budgets, expenses, receipts, moodboard canvas.
-- Phase 6: channels, messages, threads, notifications, Expo push notifications.
-- Phase 7: storage abstraction, R2, Supabase Storage assets, Google Drive, signed upload/download.
+- Phase 6: channels, messages, threads, notifications, Expo push notifications (and Realtime subscriptions for `shots`/`takes`).
+- Phase 7: storage abstraction, R2, Google Drive, and general signed upload/download workflows.
 - Phase 8: production security/performance review, monitoring, backup/recovery, deployment.
 
 ## Known issues and limitations
 
 1. **Invitation email is not implemented.** No email provider credentials or selected provider are configured. The authorized inviter receives the token and acceptance URL directly. This is intentionally documented, not presented as email delivery.
-2. **Hosted Supabase is unconfigured.** Only the local project is linked/configured; hosted migrations and hosted Auth checks cannot be claimed.
+2. **The hosted project is not CLI-managed.** `20261213093000_phase3_hosted_catchup.sql` and `20261213100000_phase3_private_grants.sql` were applied to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection after a `pg_dump` schema-and-data backup, and the hosted database contract was verified in place (signatures, `security invoker`/`security definer` split, execute grants, approval idempotency, consolidated cleanup, and a rolled-back CRUD plus capability-denial round trip). The hosted project has no Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL rather than `supabase db push`. The hosted publishable key in `apps/web/.env.local` was stale (auth requests returned `401 Invalid API key`) and was replaced with the currently enabled key.
 3. **Rate limiting is process-local.** It is not suitable as a distributed production limiter without shared storage.
-4. **No browser E2E runner is configured.** The current automated browser-facing coverage is API integration plus client/API unit tests; a Playwright suite is a later quality task.
-5. **Mobile has no native-device test run in this environment.** Typecheck, lint, unit command, and Expo web export pass.
-6. **No Phase 2 UI placeholders.** This avoids fake buttons but means the product remains intentionally limited to foundation workflows.
+4. **Browser E2E is limited to the core workflows.** Playwright covers sign-up, production creation, crew and task creation, and the shooting workflow. Casting photo upload, call-sheet duplication, invitation acceptance, and mobile flows are not covered by browser tests yet.
+5. **No native-device test run was performed.** Mobile typecheck, lint, unit checks, and Expo web export are not native-device verification.
+6. **Browser coverage is partial and native-device behavior is unverified.** Playwright covers sign-up, production creation, crew and task creation, and the shooting workflow. Casting photo upload, call-sheet duplication, invitation acceptance, and all native-device flows remain untested.
+7. **External media providers are deferred.** Casting photos use private Supabase Storage; R2 and Google Drive are not configured or implemented. Shot clip filenames are metadata only.
+8. **No Realtime client subscriptions.** `shots`, `takes`, and `production_events` are published, but no application code subscribes yet.
+9. **Hosted Auth hardening is untouched.** Leaked-password protection is disabled on the hosted project; enabling it is a dashboard setting, not a repository change.
 
 ## Architectural decisions
 
-- Next.js Route Handlers host the initial API.
+- Next.js Route Handlers host the API.
 - Every API database operation uses a caller-scoped Supabase client, preserving RLS and avoiding service-role credentials.
 - Authorization uses explicit centralized capabilities mirrored in PostgreSQL.
 - Audited state transitions use `security definer` implementations in `private` and `security invoker` public wrappers.
 - Production creation atomically creates the owner membership, audit row, and event.
+- Phase 2 mutations use the same transactional wrapper/implementation pattern.
+- Assigned task/schedule scope is separate from broad task/schedule scope.
+- Call-sheet nested arrays use replacement semantics when supplied and retention semantics when omitted.
+- Planning scenes stay separate from shooting records: `scenes` anchor `shots`, and approval state lives on the shot.
+- Shot approval derives the approver from `auth.uid()`; the API never accepts a caller-supplied approver.
+- Shooting rows carry `production_id` directly so they are production-scoped without joining through `scenes`.
+- Casting photos use a private Supabase Storage bucket and short-lived signed URLs.
 - Audit/event history survives production deletion.
 - Shared packages export TypeScript source.
 - `docs/openapi.yaml` is the contract source and generated client types are committed.
@@ -125,15 +258,18 @@ The API integration suite creates real local Auth users and verifies authenticat
 
 ## Required external credentials
 
-| Integration                          | Status              | Requirement                                                                 |
-| ------------------------------------ | ------------------- | --------------------------------------------------------------------------- |
-| Hosted Supabase project              | Unconfigured        | Project URL, publishable key, project reference/access, approval to migrate |
-| Transactional email provider         | Unconfigured        | Provider selection, account, sender/domain, API credentials                 |
-| Cloudflare R2                        | Deferred to Phase 7 | Account ID, bucket, endpoint, access/secret keys                            |
-| Google Drive OAuth                   | Deferred to Phase 7 | OAuth client ID/secret and redirect configuration                           |
-| Production monitoring/error tracking | Deferred to Phase 8 | Vendor selection and project credentials                                    |
+| Integration                          | Status                                  | Requirement                                                                                               |
+| ------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Hosted Supabase project              | Reachable; Phase 3 applied and verified | Keep the hosted schema in sync as reviewed SQL and re-run the hosted HTTP smoke test after schema changes |
+| Transactional email provider         | Unconfigured                            | Provider selection, account, sender/domain, API credentials                                               |
+| Cloudflare R2                        | Deferred to Phase 7                     | Account ID, bucket, endpoint, access/secret keys                                                          |
+| Google Drive OAuth                   | Deferred to Phase 7                     | OAuth client ID/secret and redirect configuration                                                         |
+| Production monitoring/error tracking | Deferred to Phase 8                     | Vendor selection and project credentials                                                                  |
 
 ## Next implementation tasks
 
 1. Keep all changes uncommitted unless the repository owner explicitly requests a commit.
-2. When Phase 2 is authorized, begin with the Phase 2 production-management scope from the developer specification; do not broaden it into later phases.
+2. Re-run the hosted HTTP smoke test (hosted Auth → hosted PostgREST → `/api/v1`) after any further hosted schema change.
+3. Extend browser E2E coverage to casting, call sheets, and invitations.
+4. Verify the mobile flows on physical iOS and Android devices.
+5. Keep browser, native-device, and hosted checks explicitly blocked until they are actually run.

@@ -39,6 +39,8 @@ EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-local-publishable-key
 
 Use `supabase status` for the current local URL/key. Values beginning with `sb_publishable_` are publishable keys and may be used by clients. Never place a service-role or secret key in a `NEXT_PUBLIC_*` or `EXPO_PUBLIC_*` variable.
 
+The root `.env.example` also lists server-only and deferred-provider placeholders for future use. The current API does not require the service-role, R2, Google OAuth, or hosted-project values.
+
 ## Local Supabase
 
 This repository configures:
@@ -56,7 +58,7 @@ pnpm db:stop
 pnpm db:reset
 ```
 
-`db:reset` recreates the local database, applies every migration, applies `supabase/seed.sql`, and restarts local containers.
+`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, and the Phase 3 shooting workflow), and applies `supabase/seed.sql`.
 
 Check status, logs, schema health, and migration drift:
 
@@ -89,6 +91,19 @@ pnpm --filter @sampada/mobile dev
 
 The web app uses `http://localhost:3000`. The mobile app uses Expo Router. On a physical device, set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_SUPABASE_URL` to host addresses reachable from that device rather than `127.0.0.1`.
 
+## Client status
+
+The repository currently contains:
+
+- Phase 1 web workflows for sign-in, productions, members, roles, and invitations;
+- Phase 1 mobile workflows for sign-in, session persistence, and production selection;
+- the complete Phase 2 `/api/v1` production-management backend;
+- the complete Phase 3 `/api/v1` shooting-workflow backend (shots, takes, approval);
+- Phase 2 and Phase 3 methods in the shared `@sampada/api-client`;
+- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, and shooting.
+
+The screens use the same client methods as other API consumers. Browser E2E is covered locally by the Playwright suite; physical-device verification remains outstanding.
+
 ## Common commands
 
 | Command                 | Purpose                                          |
@@ -104,7 +119,6 @@ The web app uses `http://localhost:3000`. The mobile app uses Expo Router. On a 
 | `pnpm db:types`         | Regenerate Supabase database types               |
 | `pnpm openapi:generate` | Regenerate API client types from OpenAPI         |
 | `pnpm format:check`     | Check Prettier formatting                        |
-| `pnpm peers check`      | Check workspace dependency peer compatibility    |
 
 ## Testing
 
@@ -121,7 +135,11 @@ Current unit coverage includes:
 - shared Zod request schemas;
 - API error envelopes;
 - request body/pagination/UUID validation;
-- API rate limiting.
+- API rate limiting;
+- production-management service partial-update and broad-or-assigned capability behavior;
+- production-management repository lookup, null mapping, and duplicate-override behavior.
+
+The Phase 2/Phase 3 production-management module has 13 focused unit tests across its service and repository files, covering partial-update merging, capability gating, and RPC argument construction.
 
 ### Database tests
 
@@ -131,7 +149,20 @@ The local Supabase instance must be running:
 pnpm db:test
 ```
 
-The pgTAP suite runs in a transaction and rolls back its fixtures. It tests RLS and SQL authorization independently from the API.
+The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS and SQL authorization independently from the API:
+
+- Phase 1 profile, membership, invitation, capability, isolation, and history behavior;
+- Phase 2 schema/default categories and constraints;
+- Phase 3 `shots`/`takes` schema, enums, capability gates, approval idempotency, and cleanup order;
+- `security invoker` public wrappers and `security definer` private implementations;
+- direct-write denial;
+- crew self-scope and availability ownership;
+- assigned task/category and call-sheet scope;
+- casting photo metadata/storage controls;
+- planning-scene ownership and cross-production reference rejection;
+- nested call-sheet replacement, duplication, conflicts, and transactional audit/event writes.
+
+The current local run covers three SQL files with 169 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
 
 ### API integration tests
 
@@ -141,7 +172,9 @@ The local Supabase instance must be running and the web app environment must con
 pnpm test:integration
 ```
 
-The suite invokes the real route handlers through the shared typed client. It creates real local Auth users and verifies:
+The suite invokes the real route handlers through the shared typed client. It runs against the local Supabase stack: `apps/web/.env.integration.local` (git-ignored) is loaded before `.env.local`, so the local URL and publishable key win even when `.env.local` targets another project. It creates real local Auth users and verifies:
+
+### Phase 1
 
 - missing authentication is rejected;
 - production creation and update;
@@ -155,7 +188,66 @@ The suite invokes the real route handlers through the shared typed client. It cr
 - member removal and subsequent isolation;
 - production deletion.
 
+### Browser end-to-end tests
+
+```bash
+pnpm test:e2e
+```
+
+The Playwright suite starts a production build of `apps/web` on
+`http://127.0.0.1:3100` and drives it against the local Supabase stack, so the
+local database must be running (`pnpm db:start`) and migrated (`pnpm db:reset`).
+The build and the server receive the local Supabase URL and publishable key,
+because `NEXT_PUBLIC_*` variables are inlined at build time; the configuration
+reads both from `supabase status -o env`, so no key is stored in the repository.
+Override them with `E2E_BASE_URL`, `E2E_SUPABASE_URL`, and
+`E2E_SUPABASE_PUBLISHABLE_KEY`.
+
+Install the browser once before the first run:
+
+```bash
+pnpm exec playwright install chromium
+```
+
+The suite covers:
+
+- sign-up and production workspace creation (Phase 1);
+- crew member and task creation (Phase 2);
+- shot creation, take recording, approval, and status filtering (Phase 3).
+
+### Phase 2
+
+- authentication and production isolation;
+- crew CRUD, pagination, self-profile access, and availability ownership;
+- task-category and task CRUD, partial updates, filters, and cross-production rejection;
+- casting CRUD and private photo upload/signed response;
+- planning-scene CRUD and cross-production call-sheet references;
+- nested call-sheet updates, retained arrays, duplication, and pagination;
+- assigned task/category/call-sheet scope and denial of broad casting/scene directories.
+
+### Phase 3
+
+- authentication and production isolation for shots and takes;
+- shot CRUD, complete-replacement updates, and invalid-payload rejection;
+- take CRUD with invalid shot linkage rejection;
+- approval denial without `shots.approve`;
+- approval against a take from another shot rejected as a conflict;
+- successful approval, final-take marking, and idempotent re-approval;
+- take and shot deletion with missing-record reporting.
+
+The suite contains 15 focused tests across the Phase 1, Phase 2, and Phase 3 files.
+
 The suite cleans up created productions. Local Auth users created by the test remain in the local Auth schema; `db:reset` removes them.
+
+### What has not been tested here
+
+- browser E2E beyond the Playwright suite (casting upload, call sheets, invitations);
+- native iOS/Android device behavior;
+- hosted Supabase schema migrations through the Supabase CLI (the hosted project has no migration ledger, so reviewed SQL is applied over the Postgres connection);
+- transaction email delivery;
+- Cloudflare R2 or Google Drive integrations.
+
+Expo web export, typecheck, lint, and mobile unit tests are build/client checks; they are not native-device verification.
 
 ## OpenAPI changes
 
@@ -176,6 +268,16 @@ Generated output is committed at `packages/api-client/src/generated/openapi.ts`.
 4. Update RLS/RPC tests.
 5. Run `pnpm db:test` and `pnpm test:integration`.
 
+When adding Phase 2-style data:
+
+- scope every table by `production_id`;
+- use production-aware composite foreign keys for child relationships;
+- keep direct writes revoked;
+- expose a public `security invoker` wrapper that delegates to a private `security definer` implementation;
+- repeat authorization and production checks in the private implementation;
+- write audit/event history in the same transaction;
+- test broad and assigned scope separately.
+
 ## Adding an API endpoint
 
 1. Define the route under `apps/web/src/app/api/v1`.
@@ -188,6 +290,34 @@ Generated output is committed at `packages/api-client/src/generated/openapi.ts`.
 8. Add unit and API integration coverage.
 9. Update API/database/security documentation.
 
+For Phase 2 resources, also decide whether the endpoint is broad or assigned-scope and add an RLS test for both production isolation and cross-production child references.
+
+## Phase 2 API development examples
+
+The shared client exposes these resource groups:
+
+```ts
+api.crew.list(productionId);
+api.crew.me(productionId);
+api.crew.updateAvailability(productionId, crewMemberId, {
+  availability: "LIMITED",
+});
+api.taskCategories.list(productionId);
+api.tasks.list(productionId, { assigneeCrewMemberId });
+api.casting.list(productionId);
+api.casting.uploadPhoto(productionId, castingActorId, file);
+api.scenes.list(productionId);
+api.callSheets.list(productionId);
+api.callSheets.duplicate(productionId, callSheetId, {
+  dayLabel: "Day 12A",
+});
+api.shots.list(productionId, { shootingStatus: "ONGOING" });
+api.shots.approve(productionId, shotId, { takeId });
+api.takes.list(productionId, { shotId });
+```
+
+For call-sheet updates, an omitted `scenes`, `crew`, or `cast` array retains the existing list. A supplied array replaces that complete child list.
+
 ## Mobile development
 
 ```bash
@@ -198,6 +328,8 @@ pnpm --filter @sampada/mobile build
 ```
 
 The mobile app uses the same API base URL and Supabase publishable key as web. Its persisted Supabase session is stored in Expo SecureStore, not AsyncStorage.
+
+The mobile app exposes Phase 2 and Phase 3 production-management resource screens (including the **Shooting** resource) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
 
 ## Troubleshooting
 
@@ -221,6 +353,14 @@ curl http://127.0.0.1:54331/auth/v1/health
 ### Database types are stale
 
 Run `pnpm db:types` after applying migrations and include the generated file in the change.
+
+### Casting photo upload is rejected
+
+The upload must be `multipart/form-data` with a `file` field. Supported MIME types are JPEG, PNG, and WebP, and the maximum size is 5 MiB. The private storage bucket also enforces these limits.
+
+### A `CREW_MEMBER` receives `403` for a list endpoint
+
+Check whether the endpoint is broad-only. Crew members have assigned task/category and schedule scope, not broad crew, casting, or planning-scene reads. Use `/crew/me` for the linked self profile.
 
 ### Next.js cache-component build errors
 

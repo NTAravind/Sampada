@@ -482,7 +482,7 @@ export interface TaskDto {
 
 export interface TaskStepInput {
   label: string;
-  completed?: boolean;
+  completed: boolean;
   position: number;
 }
 
@@ -778,4 +778,151 @@ export type CastingActorListResponse = PaginatedResponse<CastingActorDto>;
 export type SceneResponse = SceneDto;
 export type SceneListResponse = PaginatedResponse<SceneDto>;
 export type CallSheetResponse = CallSheetDto;
+
+export const SHOOTING_STATUSES = [
+  "YET_TO_SHOOT",
+  "ONGOING",
+  "FINAL_OK",
+  "RETAKE",
+] as const;
+
+export type ShootingStatus = (typeof SHOOTING_STATUSES)[number];
+
+export const PRODUCTION_METHODS = ["PRACTICAL", "HYBRID", "FULL_VFX"] as const;
+
+export type ProductionMethod = (typeof PRODUCTION_METHODS)[number];
+
+export interface ShotDto {
+  id: string;
+  productionId: string;
+  sceneId: string;
+  shotNumber: string;
+  description: string;
+  framing: string | null;
+  lensRig: string | null;
+  productionMethod: ProductionMethod;
+  cameraRollCard: string | null;
+  continuityNotes: string | null;
+  shootingStatus: ShootingStatus;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShotCreateRequest {
+  sceneId: string;
+  shotNumber: string;
+  description: string;
+  framing?: string | null;
+  lensRig?: string | null;
+  productionMethod?: ProductionMethod;
+  cameraRollCard?: string | null;
+  continuityNotes?: string | null;
+}
+
+export interface ShotUpdateRequest {
+  sceneId?: string;
+  shotNumber?: string;
+  description?: string;
+  framing?: string | null;
+  lensRig?: string | null;
+  productionMethod?: ProductionMethod;
+  cameraRollCard?: string | null;
+  continuityNotes?: string | null;
+  shootingStatus?: ShootingStatus;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+}
+
+export interface TakeDto {
+  id: string;
+  productionId: string;
+  shotId: string;
+  takeNumber: number;
+  clipFilename: string;
+  cameraIdentifier: string | null;
+  recordingMetadata: Record<string, unknown> | null;
+  takeNotes: string | null;
+  isFinal: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TakeCreateRequest {
+  shotId: string;
+  takeNumber: number;
+  clipFilename: string;
+  cameraIdentifier?: string | null;
+  recordingMetadata?: Record<string, unknown> | null;
+  takeNotes?: string | null;
+  isFinal?: boolean;
+}
+
+export interface TakeUpdateRequest {
+  shotId?: string;
+  takeNumber?: number;
+  clipFilename?: string;
+  cameraIdentifier?: string | null;
+  recordingMetadata?: Record<string, unknown> | null;
+  takeNotes?: string | null;
+  isFinal?: boolean;
+}
+
+// The API derives the approver from the verified caller; the request only
+// selects which take the shot is approved against.
+export interface ShotApprovalRequest {
+  takeId: string;
+}
+
+export interface ShotValues {
+  sceneId: string;
+  shotNumber: string;
+  description: string;
+  framing?: string | null;
+  lensRig?: string | null;
+  productionMethod?: "PRACTICAL" | "HYBRID" | "FULL_VFX";
+  cameraRollCard?: string | null;
+  continuityNotes?: string | null;
+  shootingStatus?: ShootingStatus;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+}
+
+export interface TakeValues {
+  shotId: string;
+  takeNumber: number;
+  clipFilename: string;
+  cameraIdentifier?: string | null;
+  recordingMetadata?: Record<string, unknown> | null;
+  takeNotes?: string | null;
+  isFinal?: boolean;
+}
+
+export interface ShotApprovalValues {
+  shotId: string;
+  takeId: string;
+}
+
+export type ShotListResponse = PaginatedResponse<ShotDto>;
+export type TakeListResponse = PaginatedResponse<TakeDto>;
 export type CallSheetListResponse = PaginatedResponse<CallSheetDto>;
+
+export interface ShotListQuery {
+  page?: number;
+  pageSize?: number;
+  sceneId?: string;
+  shootingStatus?: ShootingStatus;
+  search?: string;
+  sort?: "shotNumber" | "shootingStatus" | "createdAt" | "updatedAt";
+}
+
+export interface TakeListQuery {
+  page?: number;
+  pageSize?: number;
+  shotId?: string;
+  isFinal?: boolean;
+  sort?: "takeNumber" | "isFinal" | "createdAt" | "updatedAt";
+}

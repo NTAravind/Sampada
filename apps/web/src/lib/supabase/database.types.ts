@@ -689,6 +689,138 @@ export type Database = {
           },
         ]
       }
+      shots: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          camera_roll_card: string | null
+          continuity_notes: string | null
+          created_at: string
+          created_by: string
+          description: string
+          framing: string | null
+          id: string
+          lens_rig: string | null
+          production_id: string
+          production_method: Database["public"]["Enums"]["production_method"]
+          scene_id: string
+          shooting_status: Database["public"]["Enums"]["shooting_status"]
+          shot_number: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          camera_roll_card?: string | null
+          continuity_notes?: string | null
+          created_at?: string
+          created_by: string
+          description: string
+          framing?: string | null
+          id?: string
+          lens_rig?: string | null
+          production_id: string
+          production_method?: Database["public"]["Enums"]["production_method"]
+          scene_id: string
+          shooting_status?: Database["public"]["Enums"]["shooting_status"]
+          shot_number: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          camera_roll_card?: string | null
+          continuity_notes?: string | null
+          created_at?: string
+          created_by?: string
+          description?: string
+          framing?: string | null
+          id?: string
+          lens_rig?: string | null
+          production_id?: string
+          production_method?: Database["public"]["Enums"]["production_method"]
+          scene_id?: string
+          shooting_status?: Database["public"]["Enums"]["shooting_status"]
+          shot_number?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shots_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shots_scene_id_fkey"
+            columns: ["scene_id"]
+            isOneToOne: false
+            referencedRelation: "scenes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      takes: {
+        Row: {
+          camera_identifier: string | null
+          clip_filename: string
+          created_at: string
+          created_by: string
+          id: string
+          is_final: boolean
+          production_id: string
+          recording_metadata: Json | null
+          shot_id: string
+          take_notes: string | null
+          take_number: number
+          updated_at: string
+        }
+        Insert: {
+          camera_identifier?: string | null
+          clip_filename: string
+          created_at?: string
+          created_by: string
+          id?: string
+          is_final?: boolean
+          production_id: string
+          recording_metadata?: Json | null
+          shot_id: string
+          take_notes?: string | null
+          take_number: number
+          updated_at?: string
+        }
+        Update: {
+          camera_identifier?: string | null
+          clip_filename?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          is_final?: boolean
+          production_id?: string
+          recording_metadata?: Json | null
+          shot_id?: string
+          take_notes?: string | null
+          take_number?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "takes_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "takes_shot_id_fkey"
+            columns: ["shot_id"]
+            isOneToOne: false
+            referencedRelation: "shots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_assignees: {
         Row: {
           created_at: string
@@ -893,6 +1025,37 @@ export type Database = {
           invitation_id: string
           production_id: string
         }[]
+      }
+      approve_shot: {
+        Args: {
+          target_production_id: string
+          target_shot_id: string
+          target_take_id: string
+        }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          camera_roll_card: string | null
+          continuity_notes: string | null
+          created_at: string
+          created_by: string
+          description: string
+          framing: string | null
+          id: string
+          lens_rig: string | null
+          production_id: string
+          production_method: Database["public"]["Enums"]["production_method"]
+          scene_id: string
+          shooting_status: Database["public"]["Enums"]["shooting_status"]
+          shot_number: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "shots"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       create_call_sheet: {
         Args: {
@@ -1100,6 +1263,75 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_shot: {
+        Args: {
+          camera_roll_card?: string
+          continuity_notes?: string
+          description: string
+          framing?: string
+          lens_rig?: string
+          production_method?: Database["public"]["Enums"]["production_method"]
+          shot_number: string
+          target_production_id: string
+          target_scene_id: string
+        }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          camera_roll_card: string | null
+          continuity_notes: string | null
+          created_at: string
+          created_by: string
+          description: string
+          framing: string | null
+          id: string
+          lens_rig: string | null
+          production_id: string
+          production_method: Database["public"]["Enums"]["production_method"]
+          scene_id: string
+          shooting_status: Database["public"]["Enums"]["shooting_status"]
+          shot_number: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "shots"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_take: {
+        Args: {
+          camera_identifier?: string
+          clip_filename: string
+          recording_metadata?: Json
+          take_is_final?: boolean
+          take_notes?: string
+          take_number: number
+          target_production_id: string
+          target_shot_id: string
+        }
+        Returns: {
+          camera_identifier: string | null
+          clip_filename: string
+          created_at: string
+          created_by: string
+          id: string
+          is_final: boolean
+          production_id: string
+          recording_metadata: Json | null
+          shot_id: string
+          take_notes: string | null
+          take_number: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "takes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_task: {
         Args: {
           assignee_crew_ids?: string[]
@@ -1200,6 +1432,14 @@ export type Database = {
       }
       delete_scene: {
         Args: { target_production_id: string; target_scene_id: string }
+        Returns: string
+      }
+      delete_shot: {
+        Args: { target_production_id: string; target_shot_id: string }
+        Returns: string
+      }
+      delete_take: {
+        Args: { target_production_id: string; target_take_id: string }
         Returns: string
       }
       delete_task: {
@@ -1520,6 +1760,80 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      update_shot: {
+        Args: {
+          new_approved_at: string
+          new_approved_by: string
+          new_camera_roll_card: string
+          new_continuity_notes: string
+          new_description: string
+          new_framing: string
+          new_lens_rig: string
+          new_production_method: Database["public"]["Enums"]["production_method"]
+          new_scene_id: string
+          new_shooting_status: Database["public"]["Enums"]["shooting_status"]
+          new_shot_number: string
+          target_production_id: string
+          target_shot_id: string
+        }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          camera_roll_card: string | null
+          continuity_notes: string | null
+          created_at: string
+          created_by: string
+          description: string
+          framing: string | null
+          id: string
+          lens_rig: string | null
+          production_id: string
+          production_method: Database["public"]["Enums"]["production_method"]
+          scene_id: string
+          shooting_status: Database["public"]["Enums"]["shooting_status"]
+          shot_number: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "shots"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_take: {
+        Args: {
+          new_camera_identifier: string
+          new_clip_filename: string
+          new_is_final: boolean
+          new_recording_metadata: Json
+          new_shot_id: string
+          new_take_notes: string
+          new_take_number: number
+          target_production_id: string
+          target_take_id: string
+        }
+        Returns: {
+          camera_identifier: string | null
+          clip_filename: string
+          created_at: string
+          created_by: string
+          id: string
+          is_final: boolean
+          production_id: string
+          recording_metadata: Json | null
+          shot_id: string
+          take_notes: string | null
+          take_number: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "takes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_task: {
         Args: {
           new_assignee_crew_ids: string[]
@@ -1601,6 +1915,7 @@ export type Database = {
         | "PRODUCTION"
         | "MARKETING"
       invitation_status: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED"
+      production_method: "PRACTICAL" | "HYBRID" | "FULL_VFX"
       production_role:
         | "OWNER"
         | "PRODUCER"
@@ -1613,6 +1928,7 @@ export type Database = {
         | "LINE_PRODUCER"
         | "CREW_MEMBER"
       production_status: "ACTIVE" | "ARCHIVED"
+      shooting_status: "YET_TO_SHOOT" | "ONGOING" | "FINAL_OK" | "RETAKE"
       task_status:
         | "TODO"
         | "IN_PROGRESS"
@@ -1772,6 +2088,7 @@ export const Constants = {
         "MARKETING",
       ],
       invitation_status: ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"],
+      production_method: ["PRACTICAL", "HYBRID", "FULL_VFX"],
       production_role: [
         "OWNER",
         "PRODUCER",
@@ -1785,6 +2102,7 @@ export const Constants = {
         "CREW_MEMBER",
       ],
       production_status: ["ACTIVE", "ARCHIVED"],
+      shooting_status: ["YET_TO_SHOOT", "ONGOING", "FINAL_OK", "RETAKE"],
       task_status: ["TODO", "IN_PROGRESS", "BLOCKED", "COMPLETED", "CANCELLED"],
     },
   },

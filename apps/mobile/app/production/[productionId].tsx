@@ -10,6 +10,7 @@ import { StateMessage } from "@/components/state-message";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SignOutButton } from "@/features/auth/sign-out-button";
 import { useProductionsQuery } from "@/features/productions/production-query";
+import { ProductionManagementNav } from "@/features/production-management/production-management-nav";
 import { getApiErrorMessage } from "@/lib/errors";
 import { colors, spacing, typography } from "@/theme";
 
@@ -142,6 +143,11 @@ export default function SelectedProductionScreen() {
           <DetailRow label="Status" value={production.status} />
           <DetailRow label="Workspace" value={`/${production.slug}`} />
         </View>
+
+        <ProductionManagementNav
+          productionId={production.id}
+          role={production.role}
+        />
 
         <AppButton
           label="Choose another production"

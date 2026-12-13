@@ -111,36 +111,21 @@ export function ProductionWorkspace({
 
   return (
     <div className="space-y-12">
-      <div className="border-b border-white/15 pb-9">
-        <Link
-          href="/productions"
-          className="text-xs font-semibold uppercase tracking-[0.14em] text-white/50 transition-colors duration-150 hover:text-white"
-        >
-          ← All productions
-        </Link>
-        <div className="mt-8 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-3xl">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="border border-white/25 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/65">
-                {production.status}
-              </span>
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-white/45">
-                Your role / {roleLabels[production.role]}
-              </span>
-            </div>
-            <h1 className="mt-5 text-4xl font-semibold tracking-[-0.05em] sm:text-6xl">
-              {production.name}
-            </h1>
-            <p className="mt-5 max-w-2xl text-base leading-7 text-white/60 sm:text-lg">
-              {production.logline ||
-                "No logline has been added to this production."}
+      <section aria-labelledby="workspace-heading">
+        <div className="flex flex-col gap-3 border-b border-white/15 pb-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/45">
+              Access control
             </p>
-            <p className="mt-5 font-mono text-xs text-white/35">
-              /{production.slug}
-            </p>
+            <h2
+              id="workspace-heading"
+              className="mt-2 text-2xl font-semibold tracking-[-0.03em]"
+            >
+              Production team
+            </h2>
           </div>
-          <dl className="grid grid-cols-2 border border-white/15 text-xs">
-            <div className="border-r border-white/15 p-4">
+          <dl className="flex gap-8 text-xs">
+            <div>
               <dt className="uppercase tracking-[0.14em] text-white/40">
                 Members
               </dt>
@@ -148,17 +133,17 @@ export function ProductionWorkspace({
                 {membersQuery.data?.pageInfo.total ?? "—"}
               </dd>
             </div>
-            <div className="p-4">
+            <div>
               <dt className="uppercase tracking-[0.14em] text-white/40">
-                Workspace ID
+                Your role
               </dt>
-              <dd className="mt-2 truncate font-mono text-xs text-white/70">
-                {production.id}
+              <dd className="mt-2 font-semibold text-white">
+                {roleLabels[production.role]}
               </dd>
             </div>
           </dl>
         </div>
-      </div>
+      </section>
 
       {canInvite ? <InviteMemberPanel productionId={productionId} /> : null}
 
@@ -166,7 +151,7 @@ export function ProductionWorkspace({
         <div className="flex flex-col gap-3 border-b border-white/15 pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/45">
-              Access control
+              Members
             </p>
             <h2
               id="members-heading"

@@ -40,11 +40,9 @@ describe("API request validation", () => {
     });
 
     await expect(
-      readOptionalJson(
-        request,
-        z.object({ fallback: z.boolean() }).strict(),
-        { fallback: true },
-      ),
+      readOptionalJson(request, z.object({ fallback: z.boolean() }).strict(), {
+        fallback: true,
+      }),
     ).resolves.toEqual({ fallback: true });
   });
 
@@ -55,11 +53,9 @@ describe("API request validation", () => {
     });
 
     await expect(
-      readOptionalJson(
-        request,
-        z.object({ dayLabel: z.string() }).strict(),
-        { dayLabel: "Day 1" },
-      ),
+      readOptionalJson(request, z.object({ dayLabel: z.string() }).strict(), {
+        dayLabel: "Day 1",
+      }),
     ).resolves.toEqual({ dayLabel: "Day 2" });
   });
 

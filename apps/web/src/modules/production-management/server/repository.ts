@@ -9,8 +9,13 @@ import type {
   CastingPhotoMimeType,
   CrewMemberDto,
   SceneDto,
+  ShotApprovalValues,
+  ShotDto,
+  ShotValues,
   TaskCategoryDto,
   TaskDto,
+  TakeDto,
+  TakeValues,
 } from "@sampada/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/database.types";
@@ -24,13 +29,34 @@ type TaskStepRow = Database["public"]["Tables"]["task_steps"]["Row"];
 type CastingActorRow = Database["public"]["Tables"]["casting_actors"]["Row"];
 type SceneRow = Database["public"]["Tables"]["scenes"]["Row"];
 type CallSheetRow = Database["public"]["Tables"]["call_sheets"]["Row"];
-type CallSheetSceneRow = Database["public"]["Tables"]["call_sheet_scenes"]["Row"];
+type CallSheetSceneRow =
+  Database["public"]["Tables"]["call_sheet_scenes"]["Row"];
 type CallSheetCrewRow = Database["public"]["Tables"]["call_sheet_crew"]["Row"];
 type CallSheetCastRow = Database["public"]["Tables"]["call_sheet_cast"]["Row"];
+
+type TakeRow = Database["public"]["Tables"]["takes"]["Row"];
+type ShotRow = Database["public"]["Tables"]["shots"]["Row"];
 
 export interface RepositoryPage<T> {
   rows: T[];
   total: number;
+}
+
+export interface ShotListOptions {
+  page: number;
+  pageSize: number;
+  sceneId?: string;
+  shootingStatus?: Database["public"]["Enums"]["shooting_status"];
+  search?: string;
+  sort?: "shotNumber" | "shootingStatus" | "createdAt" | "updatedAt";
+}
+
+export interface TakeListOptions {
+  page: number;
+  pageSize: number;
+  shotId?: string;
+  isFinal?: boolean;
+  sort?: "takeNumber" | "isFinal" | "createdAt" | "updatedAt";
 }
 
 export interface CrewMemberListOptions {
@@ -81,12 +107,7 @@ export interface CallSheetListOptions {
   pageSize: number;
   status?: Database["public"]["Enums"]["call_sheet_status"];
   shootingDate?: string;
-  sort?:
-    | "shootingDate"
-    | "dayLabel"
-    | "status"
-    | "createdAt"
-    | "updatedAt";
+  sort?: "shootingDate" | "dayLabel" | "status" | "createdAt" | "updatedAt";
 }
 
 export interface CrewMemberValues {
@@ -290,6 +311,47 @@ function toCallSheetCastDto(
     hairMakeupWardrobeTime: row.hair_makeup_wardrobe_time,
     onSetTime: row.on_set_time,
     confirmationStatus: row.confirmation_status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toShotDto(row: ShotRow): ShotDto {
+  return {
+    id: row.id,
+    productionId: row.production_id,
+    sceneId: row.scene_id,
+    shotNumber: row.shot_number,
+    description: row.description,
+    framing: row.framing,
+    lensRig: row.lens_rig,
+    productionMethod: row.production_method,
+    cameraRollCard: row.camera_roll_card,
+    continuityNotes: row.continuity_notes,
+    shootingStatus: row.shooting_status,
+    approvedBy: row.approved_by,
+    approvedAt: row.approved_at,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toTakeDto(row: TakeRow): TakeDto {
+  return {
+    id: row.id,
+    productionId: row.production_id,
+    shotId: row.shot_id,
+    takeNumber: row.take_number,
+    clipFilename: row.clip_filename,
+    cameraIdentifier: row.camera_identifier,
+    recordingMetadata: (row.recording_metadata ?? null) as Record<
+      string,
+      unknown
+    > | null,
+    takeNotes: row.take_notes,
+    isFinal: row.is_final,
+    createdBy: row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -638,7 +700,9 @@ export class ProductionManagementRepository {
         .eq("crew_member_id", options.assigneeCrewMemberId);
 
       assertDatabaseSuccess(assignmentError);
-      const taskIds = (assignments ?? []).map((assignment) => assignment.task_id);
+      const taskIds = (assignments ?? []).map(
+        (assignment) => assignment.task_id,
+      );
       if (taskIds.length === 0) {
         return { rows: [], total: 0 };
       }
@@ -682,10 +746,7 @@ export class ProductionManagementRepository {
     return rows[0] ?? null;
   }
 
-  async createTask(
-    productionId: string,
-    values: TaskValues,
-  ): Promise<TaskDto> {
+  async createTask(productionId: string, values: TaskValues): Promise<TaskDto> {
     const { data, error } = await this.supabase.rpc("create_task", {
       target_production_id: productionId,
       task_category_id: values.categoryId,
@@ -864,7 +925,10 @@ export class ProductionManagementRepository {
       new_status: values.status,
     } as unknown as Database["public"]["Functions"]["update_casting_actor"]["Args"];
 
-    const { data, error } = await this.supabase.rpc("update_casting_actor", args);
+    const { data, error } = await this.supabase.rpc(
+      "update_casting_actor",
+      args,
+    );
     assertDatabaseSuccess(error);
     if (!data) {
       return null;
@@ -879,7 +943,10 @@ export class ProductionManagementRepository {
     bytes: Uint8Array,
     mimeType: CastingPhotoMimeType,
   ): Promise<CastingActorDto> {
-    const existing = await this.findCastingActorRow(productionId, castingActorId);
+    const existing = await this.findCastingActorRow(
+      productionId,
+      castingActorId,
+    );
     if (!existing) {
       throw new Error("Casting actor was not found.");
     }
@@ -913,9 +980,14 @@ export class ProductionManagementRepository {
       }
 
       if (existing.photo_path && existing.photo_path !== path) {
-        const { error: removeError } = await storage.remove([existing.photo_path]);
+        const { error: removeError } = await storage.remove([
+          existing.photo_path,
+        ]);
         if (removeError) {
-          console.error("The replaced casting photo could not be removed.", removeError);
+          console.error(
+            "The replaced casting photo could not be removed.",
+            removeError,
+          );
         }
       }
 
@@ -927,7 +999,10 @@ export class ProductionManagementRepository {
     } catch (error) {
       const { error: cleanupError } = await storage.remove([path]);
       if (cleanupError) {
-        console.error("The failed casting photo upload could not be cleaned up.", cleanupError);
+        console.error(
+          "The failed casting photo upload could not be cleaned up.",
+          cleanupError,
+        );
       }
       throw error;
     }
@@ -937,7 +1012,10 @@ export class ProductionManagementRepository {
     productionId: string,
     castingActorId: string,
   ): Promise<string | null> {
-    const existing = await this.findCastingActorRow(productionId, castingActorId);
+    const existing = await this.findCastingActorRow(
+      productionId,
+      castingActorId,
+    );
     const { data, error } = await this.supabase.rpc("delete_casting_actor", {
       target_production_id: productionId,
       target_actor_id: castingActorId,
@@ -949,7 +1027,10 @@ export class ProductionManagementRepository {
         .from(CASTING_PHOTO_BUCKET)
         .remove([existing.photo_path]);
       if (removeError) {
-        console.error("The deleted casting photo could not be removed.", removeError);
+        console.error(
+          "The deleted casting photo could not be removed.",
+          removeError,
+        );
       }
     }
     return data;
@@ -1017,9 +1098,7 @@ export class ProductionManagementRepository {
       scene_slugline: values.slugline,
       scene_sort_order: values.sortOrder ?? 0,
       ...(values.location ? { scene_location: values.location } : {}),
-      ...(values.scriptNotes
-        ? { scene_script_notes: values.scriptNotes }
-        : {}),
+      ...(values.scriptNotes ? { scene_script_notes: values.scriptNotes } : {}),
     });
 
     assertDatabaseSuccess(error);
@@ -1060,6 +1139,285 @@ export class ProductionManagementRepository {
 
     assertDatabaseSuccess(error);
     return data;
+  }
+
+  async listShots(
+    productionId: string,
+    options: ShotListOptions,
+  ): Promise<RepositoryPage<ShotDto>> {
+    let query = this.supabase
+      .from("shots")
+      .select("*", { count: "exact" })
+      .eq("production_id", productionId);
+
+    if (options.sceneId) {
+      query = query.eq("scene_id", options.sceneId);
+    }
+    if (options.shootingStatus) {
+      query = query.eq("shooting_status", options.shootingStatus);
+    }
+    if (options.search) {
+      query = query.ilike(
+        "shot_number",
+        `%${escapeLikePattern(options.search)}%`,
+      );
+    }
+
+    const sort = options.sort ?? "shotNumber";
+    const sortColumn =
+      sort === "shotNumber"
+        ? "shot_number"
+        : sort === "shootingStatus"
+          ? "shooting_status"
+          : sort === "createdAt"
+            ? "created_at"
+            : "updated_at";
+    const { start, end } = pageRange(options.page, options.pageSize);
+    const { data, error, count } = await query
+      .order(sortColumn, { ascending: !isDescendingSort(sort) })
+      .range(start, end);
+
+    assertDatabaseSuccess(error);
+    return {
+      rows: (data ?? []).map(toShotDto),
+      total: count ?? data?.length ?? 0,
+    };
+  }
+
+  async findShot(
+    productionId: string,
+    shotId: string,
+  ): Promise<ShotDto | null> {
+    const { data, error } = await this.supabase
+      .from("shots")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("id", shotId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    return data ? toShotDto(data) : null;
+  }
+
+  async findShotBySceneAndNumber(
+    productionId: string,
+    sceneId: string,
+    shotNumber: string,
+  ): Promise<ShotDto | null> {
+    const { data, error } = await this.supabase
+      .from("shots")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("scene_id", sceneId)
+      .eq("shot_number", shotNumber)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    return data ? toShotDto(data) : null;
+  }
+
+  async createShot(productionId: string, values: ShotValues): Promise<ShotDto> {
+    const { data, error } = await this.supabase.rpc("create_shot", {
+      target_production_id: productionId,
+      target_scene_id: values.sceneId,
+      shot_number: values.shotNumber,
+      description: values.description,
+      ...(values.framing ? { framing: values.framing } : {}),
+      ...(values.lensRig ? { lens_rig: values.lensRig } : {}),
+      ...(values.productionMethod
+        ? { production_method: values.productionMethod }
+        : {}),
+      ...(values.cameraRollCard
+        ? { camera_roll_card: values.cameraRollCard }
+        : {}),
+      ...(values.continuityNotes
+        ? { continuity_notes: values.continuityNotes }
+        : {}),
+    });
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      throw new Error("create_shot returned no record.");
+    }
+    return toShotDto(data);
+  }
+
+  async updateShot(
+    productionId: string,
+    shotId: string,
+    values: ShotValues,
+  ): Promise<ShotDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_shot_id: shotId,
+      new_scene_id: values.sceneId,
+      new_shot_number: values.shotNumber,
+      new_description: values.description,
+      new_framing: values.framing ?? null,
+      new_lens_rig: values.lensRig ?? null,
+      new_production_method: values.productionMethod ?? "PRACTICAL",
+      new_camera_roll_card: values.cameraRollCard ?? null,
+      new_continuity_notes: values.continuityNotes ?? null,
+      new_shooting_status: values.shootingStatus ?? "YET_TO_SHOOT",
+      new_approved_by: values.approvedBy ?? null,
+      new_approved_at: values.approvedAt ?? null,
+    } as unknown as Database["public"]["Functions"]["update_shot"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("update_shot", args);
+    assertDatabaseSuccess(error);
+    return data ? toShotDto(data) : null;
+  }
+
+  async deleteShot(
+    productionId: string,
+    shotId: string,
+  ): Promise<string | null> {
+    const { data, error } = await this.supabase.rpc("delete_shot", {
+      target_production_id: productionId,
+      target_shot_id: shotId,
+    });
+
+    assertDatabaseSuccess(error);
+    return data;
+  }
+
+  async listTakes(
+    productionId: string,
+    options: TakeListOptions,
+  ): Promise<RepositoryPage<TakeDto>> {
+    let query = this.supabase
+      .from("takes")
+      .select("*", { count: "exact" })
+      .eq("production_id", productionId);
+
+    if (options.shotId) {
+      query = query.eq("shot_id", options.shotId);
+    }
+    if (options.isFinal !== undefined) {
+      query = query.eq("is_final", options.isFinal);
+    }
+
+    const sort = options.sort ?? "takeNumber";
+    const sortColumn =
+      sort === "takeNumber"
+        ? "take_number"
+        : sort === "isFinal"
+          ? "is_final"
+          : sort === "createdAt"
+            ? "created_at"
+            : "updated_at";
+    const { start, end } = pageRange(options.page, options.pageSize);
+    const { data, error, count } = await query
+      .order(sortColumn, { ascending: !isDescendingSort(sort) })
+      .range(start, end);
+
+    assertDatabaseSuccess(error);
+    return {
+      rows: (data ?? []).map(toTakeDto),
+      total: count ?? data?.length ?? 0,
+    };
+  }
+
+  async findTake(
+    productionId: string,
+    takeId: string,
+  ): Promise<TakeDto | null> {
+    const { data, error } = await this.supabase
+      .from("takes")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("id", takeId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    return data ? toTakeDto(data) : null;
+  }
+
+  async createTake(productionId: string, values: TakeValues): Promise<TakeDto> {
+    const { data, error } = await this.supabase.rpc("create_take", {
+      target_production_id: productionId,
+      target_shot_id: values.shotId,
+      take_number: values.takeNumber,
+      clip_filename: values.clipFilename,
+      ...(values.cameraIdentifier
+        ? { camera_identifier: values.cameraIdentifier }
+        : {}),
+      ...(values.recordingMetadata
+        ? { recording_metadata: values.recordingMetadata as Json }
+        : {}),
+      ...(values.takeNotes ? { take_notes: values.takeNotes } : {}),
+      ...(values.isFinal !== undefined
+        ? { take_is_final: values.isFinal }
+        : {}),
+    });
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      throw new Error("create_take returned no record.");
+    }
+    return toTakeDto(data);
+  }
+
+  async updateTake(
+    productionId: string,
+    takeId: string,
+    values: TakeValues,
+  ): Promise<TakeDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_take_id: takeId,
+      ...(values.shotId !== undefined && { new_shot_id: values.shotId }),
+      ...(values.takeNumber !== undefined && {
+        new_take_number: values.takeNumber,
+      }),
+      ...(values.clipFilename !== undefined && {
+        new_clip_filename: values.clipFilename,
+      }),
+      ...(values.cameraIdentifier !== undefined && {
+        new_camera_identifier: values.cameraIdentifier ?? "",
+      }),
+      ...(values.recordingMetadata !== undefined && {
+        new_recording_metadata: (values.recordingMetadata as Json) ?? null,
+      }),
+      ...(values.takeNotes !== undefined && {
+        new_take_notes: values.takeNotes ?? "",
+      }),
+      ...(values.isFinal !== undefined && { new_is_final: values.isFinal }),
+    } as unknown as Database["public"]["Functions"]["update_take"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("update_take", args);
+    assertDatabaseSuccess(error);
+    return data ? toTakeDto(data) : null;
+  }
+
+  async deleteTake(
+    productionId: string,
+    takeId: string,
+  ): Promise<string | null> {
+    const { data, error } = await this.supabase.rpc("delete_take", {
+      target_production_id: productionId,
+      target_take_id: takeId,
+    });
+
+    assertDatabaseSuccess(error);
+    return data;
+  }
+
+  async approveShot(
+    productionId: string,
+    values: ShotApprovalValues,
+  ): Promise<ShotDto> {
+    const { data, error } = await this.supabase.rpc("approve_shot", {
+      target_production_id: productionId,
+      target_shot_id: values.shotId,
+      target_take_id: values.takeId,
+    });
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      throw new Error("approve_shot returned no record.");
+    }
+    return toShotDto(data);
   }
 
   async listCallSheets(
@@ -1125,9 +1483,7 @@ export class ProductionManagementRepository {
       call_sheet_shooting_date: values.shootingDate,
       call_sheet_crew_call: values.crewCall,
       call_sheet_status: values.status,
-      ...(values.firstShot
-        ? { call_sheet_first_shot: values.firstShot }
-        : {}),
+      ...(values.firstShot ? { call_sheet_first_shot: values.firstShot } : {}),
       ...(values.estimatedWrap
         ? { call_sheet_estimated_wrap: values.estimatedWrap }
         : {}),
@@ -1207,7 +1563,10 @@ export class ProductionManagementRepository {
         : { new_shooting_date: values.shootingDate }),
     } as unknown as Database["public"]["Functions"]["duplicate_call_sheet"]["Args"];
 
-    const { data, error } = await this.supabase.rpc("duplicate_call_sheet", args);
+    const { data, error } = await this.supabase.rpc(
+      "duplicate_call_sheet",
+      args,
+    );
     assertDatabaseSuccess(error);
     if (!data) {
       return null;
@@ -1253,7 +1612,9 @@ export class ProductionManagementRepository {
 
     const assignees = (assigneeResult.data ?? []) as TaskAssigneeRow[];
     const steps = (stepResult.data ?? []) as TaskStepRow[];
-    const crewMemberIds = [...new Set(assignees.map((row) => row.crew_member_id))];
+    const crewMemberIds = [
+      ...new Set(assignees.map((row) => row.crew_member_id)),
+    ];
     const crewResult = await this.supabase
       .from("crew_members")
       .select("*")
@@ -1278,7 +1639,9 @@ export class ProductionManagementRepository {
         .map((assignee) => {
           const crew = crewById.get(assignee.crew_member_id);
           if (!crew) {
-            throw new Error("A task assignee references a missing crew member.");
+            throw new Error(
+              "A task assignee references a missing crew member.",
+            );
           }
           return {
             id: assignee.id,
@@ -1305,7 +1668,9 @@ export class ProductionManagementRepository {
     }));
   }
 
-  private async hydrateCallSheets(rows: CallSheetRow[]): Promise<CallSheetDto[]> {
+  private async hydrateCallSheets(
+    rows: CallSheetRow[],
+  ): Promise<CallSheetDto[]> {
     if (rows.length === 0) {
       return [];
     }
@@ -1397,7 +1762,9 @@ export class ProductionManagementRepository {
         .map((entry) => {
           const profile = crewProfiles.get(entry.crew_member_id);
           if (!profile) {
-            throw new Error("A call sheet crew entry references a missing crew member.");
+            throw new Error(
+              "A call sheet crew entry references a missing crew member.",
+            );
           }
           return toCallSheetCrewDto(entry, profile);
         }),
@@ -1407,7 +1774,9 @@ export class ProductionManagementRepository {
         .map((entry) => {
           const profile = castProfiles.get(entry.casting_actor_id);
           if (!profile) {
-            throw new Error("A call sheet cast entry references a missing casting actor.");
+            throw new Error(
+              "A call sheet cast entry references a missing casting actor.",
+            );
           }
           return toCallSheetCastDto(entry, profile);
         }),

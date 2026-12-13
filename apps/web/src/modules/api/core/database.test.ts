@@ -62,9 +62,12 @@ describe("database error mapping", () => {
 
   it("preserves the final-owner conflict", () => {
     expect(
-      mapDatabaseError(databaseError("P0001", "Cannot remove the final owner"), {
-        fallbackMessage: "The member could not be removed.",
-      }),
+      mapDatabaseError(
+        databaseError("P0001", "Cannot remove the final owner"),
+        {
+          fallbackMessage: "The member could not be removed.",
+        },
+      ),
     ).toMatchObject({ code: "CONFLICT", status: 409 });
   });
 });

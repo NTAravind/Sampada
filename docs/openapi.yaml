@@ -25,6 +25,8 @@ tags:
   - name: Tasks
   - name: Casting
   - name: Scenes
+  - name: Shots
+  - name: Takes
   - name: Call Sheets
 security:
   - bearerAuth: []
@@ -1112,6 +1114,325 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/shots:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Shots]
+      summary: List shots
+      description: Requires the shooting.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: sceneId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: shootingStatus
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ShootingStatus"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [shotNumber, shootingStatus, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated shots
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShotListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Shots]
+      summary: Create a shot
+      description: Requires the shooting.manage capability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShotCreate"
+      responses:
+        "201":
+          description: Shot created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShotSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/shots/{shotId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: shotId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Shots]
+      summary: Get a shot
+      description: Requires the shooting.read capability.
+      responses:
+        "200":
+          description: Shot details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShotSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Shots]
+      summary: Update a shot
+      description: Requires the shooting.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShotUpdate"
+      responses:
+        "200":
+          description: Shot updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShotSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Shots]
+      summary: Delete a shot
+      description: Requires the shooting.manage capability. Takes cascade with the shot.
+      responses:
+        "200":
+          description: Shot deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/shots/{shotId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: shotId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Shots]
+      summary: Approve a shot
+      description: Requires the shots.approve capability. The take must belong to the shot and the caller becomes the approver. Re-approving the same take is a no-op.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShotApproval"
+      responses:
+        "200":
+          description: Shot approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShotSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/takes:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Takes]
+      summary: List takes
+      description: Requires the shooting.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: shotId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: isFinal
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [takeNumber, isFinal, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated takes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TakeListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Takes]
+      summary: Create a take
+      description: Requires the shooting.manage capability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TakeCreate"
+      responses:
+        "201":
+          description: Take created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TakeSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/takes/{takeId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: takeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Takes]
+      summary: Get a take
+      description: Requires the shooting.read capability.
+      responses:
+        "200":
+          description: Take details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TakeSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Takes]
+      summary: Update a take
+      description: Requires the shooting.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TakeUpdate"
+      responses:
+        "200":
+          description: Take updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TakeSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Takes]
+      summary: Delete a take
+      description: Requires the shooting.manage capability.
+      responses:
+        "200":
+          description: Take deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /productions/{productionId}/call-sheets:
     parameters:
       - $ref: "#/components/parameters/ProductionId"
@@ -1643,6 +1964,12 @@ components:
     ConfirmationStatus:
       type: string
       enum: [PENDING, CONFIRMED, DECLINED]
+    ShootingStatus:
+      type: string
+      enum: [YET_TO_SHOOT, ONGOING, FINAL_OK, RETAKE]
+    ProductionMethod:
+      type: string
+      enum: [PRACTICAL, HYBRID, FULL_VFX]
     CrewMember:
       type: object
       additionalProperties: false
@@ -2238,6 +2565,248 @@ components:
         sortOrder:
           type: integer
           minimum: 0
+    Shot:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          sceneId,
+          shotNumber,
+          description,
+          framing,
+          lensRig,
+          productionMethod,
+          cameraRollCard,
+          continuityNotes,
+          shootingStatus,
+          approvedBy,
+          approvedAt,
+          createdBy,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        sceneId:
+          type: string
+          format: uuid
+        shotNumber:
+          type: string
+        description:
+          type: string
+        framing:
+          type: [string, "null"]
+        lensRig:
+          type: [string, "null"]
+        productionMethod:
+          $ref: "#/components/schemas/ProductionMethod"
+        cameraRollCard:
+          type: [string, "null"]
+        continuityNotes:
+          type: [string, "null"]
+        shootingStatus:
+          $ref: "#/components/schemas/ShootingStatus"
+        approvedBy:
+          type: [string, "null"]
+          format: uuid
+        approvedAt:
+          type: [string, "null"]
+          format: date-time
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ShotCreate:
+      type: object
+      additionalProperties: false
+      required: [sceneId, shotNumber, description]
+      properties:
+        sceneId:
+          type: string
+          format: uuid
+        shotNumber:
+          type: string
+          minLength: 1
+          maxLength: 40
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+        framing:
+          type: [string, "null"]
+          maxLength: 100
+        lensRig:
+          type: [string, "null"]
+          maxLength: 100
+        productionMethod:
+          $ref: "#/components/schemas/ProductionMethod"
+        cameraRollCard:
+          type: [string, "null"]
+          maxLength: 100
+        continuityNotes:
+          type: [string, "null"]
+          maxLength: 5000
+    ShotUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        sceneId:
+          type: string
+          format: uuid
+        shotNumber:
+          type: string
+          minLength: 1
+          maxLength: 40
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+        framing:
+          type: [string, "null"]
+          maxLength: 100
+        lensRig:
+          type: [string, "null"]
+          maxLength: 100
+        productionMethod:
+          $ref: "#/components/schemas/ProductionMethod"
+        cameraRollCard:
+          type: [string, "null"]
+          maxLength: 100
+        continuityNotes:
+          type: [string, "null"]
+          maxLength: 5000
+        shootingStatus:
+          $ref: "#/components/schemas/ShootingStatus"
+        approvedBy:
+          type: [string, "null"]
+          format: uuid
+        approvedAt:
+          type: [string, "null"]
+          format: date-time
+    ShotApproval:
+      type: object
+      additionalProperties: false
+      required: [takeId]
+      properties:
+        takeId:
+          type: string
+          format: uuid
+    Take:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          shotId,
+          takeNumber,
+          clipFilename,
+          cameraIdentifier,
+          recordingMetadata,
+          takeNotes,
+          isFinal,
+          createdBy,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        shotId:
+          type: string
+          format: uuid
+        takeNumber:
+          type: integer
+          minimum: 1
+        clipFilename:
+          type: string
+        cameraIdentifier:
+          type: [string, "null"]
+        recordingMetadata:
+          type: [object, "null"]
+          additionalProperties: true
+        takeNotes:
+          type: [string, "null"]
+        isFinal:
+          type: boolean
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TakeCreate:
+      type: object
+      additionalProperties: false
+      required: [shotId, takeNumber, clipFilename]
+      properties:
+        shotId:
+          type: string
+          format: uuid
+        takeNumber:
+          type: integer
+          minimum: 1
+        clipFilename:
+          type: string
+          minLength: 1
+          maxLength: 260
+        cameraIdentifier:
+          type: [string, "null"]
+          maxLength: 100
+        recordingMetadata:
+          type: [object, "null"]
+          additionalProperties: true
+        takeNotes:
+          type: [string, "null"]
+          maxLength: 5000
+        isFinal:
+          type: boolean
+    TakeUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        shotId:
+          type: string
+          format: uuid
+        takeNumber:
+          type: integer
+          minimum: 1
+        clipFilename:
+          type: string
+          minLength: 1
+          maxLength: 260
+        cameraIdentifier:
+          type: [string, "null"]
+          maxLength: 100
+        recordingMetadata:
+          type: [object, "null"]
+          additionalProperties: true
+        takeNotes:
+          type: [string, "null"]
+          maxLength: 5000
+        isFinal:
+          type: boolean
     CallSheetScene:
       type: object
       additionalProperties: false
@@ -2943,6 +3512,60 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/Scene"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    ShotSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Shot"
+    ShotListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Shot"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    TakeSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Take"
+    TakeListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Take"
             pageInfo:
               $ref: "#/components/schemas/PageInfo"
     CallSheetSuccess:

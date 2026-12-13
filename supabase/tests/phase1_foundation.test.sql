@@ -436,6 +436,7 @@ select extensions.is(
     from public.production_events event
     where event.event_type = 'production.deleted'
       and event.production_id is null
+      and event.actor_id = '11111111-1111-4111-8111-111111111111'
   ),
   1::bigint,
   'production event history is retained after production deletion'
