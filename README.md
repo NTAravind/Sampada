@@ -1,6 +1,6 @@
 # SAMPADA PORTAL
 
-SAMPADA PORTAL is an API-first, production-isolated workspace for cinema production teams. The repository contains the implemented **Phase 1: Foundation**, **Phase 2: Production Management**, and **Phase 3: Shooting Workflow** backend described in `docs/SAMPADA_PORTAL_DEVELOPER_SPEC.md`.
+SAMPADA PORTAL is an API-first, production-isolated workspace for cinema production teams. The repository contains the implemented **Phase 1: Foundation**, **Phase 2: Production Management**, **Phase 3: Shooting Workflow**, and **Phase 4: Editorial Cut List** backend described in `docs/SAMPADA_PORTAL_DEVELOPER_SPEC.md`.
 
 ## Implemented scope
 
@@ -37,17 +37,26 @@ The database, API, service/repository layer, shared typed client, and production
 
 Phase 3 does **not** add Realtime production workflows or media upload; clip filenames are recorded metadata, not uploaded files.
 
+### Phase 4 — Editorial cut list
+
+- `edit_entries` rows, one per shot and production: editorial status (`PENDING`, `SELECTED`, `REJECTED`, `ARCHIVED`), optional selected take, notes, cut order, reel, transition, and source/record timecodes;
+- create, read, update, and delete RPCs for cut list entries with server-authoritative capability checks (`edit.read`, `edit.manage`);
+- `/api/v1` edit-entry endpoints, CSV and CMX3600 EDL summary downloads, shared typed-client methods, and web/mobile cut list screens;
+- audit/event writes for every cut list mutation (`edit_entry.created`, `edit_entry.updated`, `edit_entry.deleted`).
+
+Phase 4 does **not** add media upload or a timeline editor: the summaries are generated server-side from the stored cut list.
+
 ## Current client status
 
 | Layer                                       | Status                                                                                                     |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Database schema, RLS, RPCs, and audit trail | Phase 1–3 implemented and locally verified                                                                 |
-| `/api/v1` production-management endpoints   | Phase 1–3 implemented and locally verified                                                                 |
-| Shared `@sampada/api-client` methods        | Phase 1–3 implemented and typechecked                                                                      |
-| Visible web screens                         | Phase 1–3 production-management workflows implemented                                                      |
-| Visible mobile screens                      | Phase 1–3 production-management workflows implemented                                                      |
-| Hosted Supabase/Auth                        | Reachable; Phase 3 schema applied and verified, and the hosted Auth → PostgREST → `/api/v1` path exercised |
-| Browser E2E                                 | Playwright suite for sign-up, productions, crew, tasks, and shooting                                       |
+| Database schema, RLS, RPCs, and audit trail | Phase 1–4 implemented and locally verified                                                                 |
+| `/api/v1` production-management endpoints   | Phase 1–4 implemented and locally verified                                                                 |
+| Shared `@sampada/api-client` methods        | Phase 1–4 implemented and typechecked                                                                      |
+| Visible web screens                         | Phase 1–4 production-management workflows implemented                                                      |
+| Visible mobile screens                      | Phase 1–4 production-management workflows implemented                                                      |
+| Hosted Supabase/Auth                        | Reachable; Phase 4 schema applied and verified, and the hosted Auth → PostgREST → `/api/v1` path exercised |
+| Browser E2E                                 | Playwright suite for sign-up, productions, crew, tasks, shooting, and the cut list                         |
 | Native-device runs                          | Not run                                                                                                    |
 
 The web and mobile applications consume the same shared client methods. Browser E2E is covered locally by the Playwright suite; physical-device verification remains outstanding.
@@ -139,7 +148,7 @@ pnpm openapi:generate
 pnpm db:types
 ```
 
-The local integration suite creates real Auth users and invokes the route handlers through the shared typed client. It covers Phase 1 identity/membership flows, Phase 2 production isolation/CRUD/private photo storage/call-sheet replacement/assigned-scope behavior, and Phase 3 shot/take CRUD, approval capability checks, and production isolation. It runs against the local Supabase stack: `apps/web/.env.integration.local` (git-ignored) is loaded before `apps/web/.env.local`, so the local URL and publishable key win even when `.env.local` targets another project.
+The local integration suite creates real Auth users and invokes the route handlers through the shared typed client. It covers Phase 1 identity/membership flows, Phase 2 production isolation/CRUD/private photo storage/call-sheet replacement/assigned-scope behavior, Phase 3 shot/take CRUD, approval capability checks, and production isolation, and Phase 4 cut list CRUD, capability checks, summary exports, and production isolation. It runs against the local Supabase stack: `apps/web/.env.integration.local` (git-ignored) is loaded before `apps/web/.env.local`, so the local URL and publishable key win even when `.env.local` targets another project.
 
 ## Phase 1 workflows
 
@@ -192,6 +201,18 @@ Shots are created under a planning scene and start at `YET_TO_SHOOT`. Updates ar
 
 The web app exposes the workflow at `/productions/{productionId}/shots`; the mobile app exposes it as the **Shooting** resource on the production hub.
 
+## Phase 4 API workflows
+
+All Phase 4 routes are under `/api/v1/productions/{productionId}`:
+
+- `/edit-entries` and `/edit-entries/{entryId}`;
+- `/edit-entries/summary.csv` for a spreadsheet handoff;
+- `/edit-entries/summary.edl` for a CMX3600 EDL handoff.
+
+A cut list entry references one shot of the production and may reference one of that shot's takes. Updates are complete-replacement payloads: omitted fields keep their stored value and an explicit `null` clears a nullable column. The summaries are generated server-side from the stored cut order, so they always match what the editor sees in the application.
+
+The web app exposes the workflow at `/productions/{productionId}/edit`; the mobile app exposes it as the **Edit** resource on the production hub.
+
 ## Design system
 
 The shared tokens use Manrope, square geometry, and the four-color palette:
@@ -204,7 +225,7 @@ The shared tokens use Manrope, square geometry, and the four-color palette:
 ## Documentation
 
 - `ARCHITECTURE.md` — system boundaries, request flow, and architectural decisions
-- `API.md` — API conventions and Phase 1-3 endpoints
+- `API.md` — API conventions and Phase 1-4 endpoints
 - `DATABASE.md` — schema, RLS, RPCs, audit history, and storage
 - `SECURITY.md` — trust boundaries and security controls
 - `DEVELOPMENT.md` — setup and day-to-day workflows
@@ -213,4 +234,4 @@ The shared tokens use Manrope, square geometry, and the four-color palette:
 
 ## Current deployment limitations
 
-The local Supabase project is fully migrated and tested. The hosted project (`musvexzjhqhbjvanpaus`) received the Phase 3 catch-up migration (`supabase/migrations/20261213093000_phase3_hosted_catchup.sql`) and the companion execute grants (`supabase/migrations/20261213100000_phase3_private_grants.sql`) directly over the Postgres connection, after a schema-and-data backup was taken. The hosted Phase 3 database contract was then verified in place: RPC signatures and security attributes, `security invoker` wrappers over `security definer` implementations, execute grants for `authenticated`, the approval idempotency guard, the consolidated production cleanup, and a full create/update/approve/delete round trip with capability denial checks (the verification transaction was rolled back, so hosted row counts are unchanged). The hosted HTTP path is verified as well: hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes were exercised against the hosted project, and every verification record was deleted afterwards. Native-device verification has not been run; browser E2E is covered locally by the Playwright suite. Transactional invitation email is not implemented. Cloudflare R2 and Google Drive integrations remain deferred; the implemented casting-photo flow uses a private Supabase Storage bucket.
+The local Supabase project is fully migrated and tested. The hosted project (`musvexzjhqhbjvanpaus`) received the Phase 3 catch-up migration (`supabase/migrations/20261213093000_phase3_hosted_catchup.sql`) and the companion execute grants (`supabase/migrations/20261213100000_phase3_private_grants.sql`) directly over the Postgres connection, after a schema-and-data backup was taken. The hosted Phase 3 database contract was then verified in place: RPC signatures and security attributes, `security invoker` wrappers over `security definer` implementations, execute grants for `authenticated`, the approval idempotency guard, the consolidated production cleanup, and a full create/update/approve/delete round trip with capability denial checks (the verification transaction was rolled back, so hosted row counts are unchanged). The hosted HTTP path is verified as well: hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes were exercised against the hosted project, and every verification record was deleted afterwards. The Phase 4 cut list was applied the same way: `supabase/migrations/20261213120000_phase4_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` schema-and-data backup, the hosted Phase 4 contract was verified in place (enum, table, RLS policy, Realtime membership, RPC wrappers, execute grants, capability matrix, and cleanup order), and the hosted HTTP path was exercised for cut list creation, duplicate rejection, listing, filtering, update, CSV/EDL summaries, and deletion before the verification records were removed. Native-device verification has not been run; browser E2E is covered locally by the Playwright suite. Transactional invitation email is not implemented. Cloudflare R2 and Google Drive integrations remain deferred; the implemented casting-photo flow uses a private Supabase Storage bucket.

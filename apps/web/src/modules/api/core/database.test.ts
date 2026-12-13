@@ -34,6 +34,29 @@ describe("database error mapping", () => {
     ).toMatchObject({ code: "CONFLICT", status: 409 });
   });
 
+  it("keeps the uniqueness and foreign-key conflict messages apart", () => {
+    const options = {
+      fallbackMessage: "The resource could not be created.",
+      conflictMessage: "This shot already has a cut list entry.",
+      foreignKeyMessage: "The selected take does not belong to this shot.",
+    };
+
+    expect(
+      mapDatabaseError(databaseError("23505", "duplicate key"), options),
+    ).toMatchObject({
+      code: "CONFLICT",
+      status: 409,
+      message: "This shot already has a cut list entry.",
+    });
+    expect(
+      mapDatabaseError(databaseError("23503", "foreign key"), options),
+    ).toMatchObject({
+      code: "CONFLICT",
+      status: 409,
+      message: "The selected take does not belong to this shot.",
+    });
+  });
+
   it("maps permission failures to forbidden responses", () => {
     expect(
       mapDatabaseError(databaseError("42501", "permission denied"), {

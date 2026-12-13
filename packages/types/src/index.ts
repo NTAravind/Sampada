@@ -79,6 +79,8 @@ export const PRODUCTION_ROLE_CAPABILITIES: Readonly<
     "shooting.read",
     "shooting.manage",
     "shots.approve",
+    "edit.read",
+    "edit.manage",
     "moodboards.read",
     "moodboards.manage",
   ],
@@ -100,6 +102,7 @@ export const PRODUCTION_ROLE_CAPABILITIES: Readonly<
     "shooting.read",
     "shooting.manage",
     "shots.approve",
+    "edit.read",
   ],
   EDITOR: [
     ...sharedReadCapabilities,
@@ -146,6 +149,7 @@ export const PRODUCTION_ROLE_CAPABILITIES: Readonly<
     "schedules.assigned.read",
     "shooting.read",
     "shooting.manage",
+    "edit.read",
   ],
   LINE_PRODUCER: [
     ...sharedReadCapabilities,
@@ -909,6 +913,96 @@ export interface ShotApprovalValues {
 export type ShotListResponse = PaginatedResponse<ShotDto>;
 export type TakeListResponse = PaginatedResponse<TakeDto>;
 export type CallSheetListResponse = PaginatedResponse<CallSheetDto>;
+
+export const EDIT_ENTRY_STATUSES = [
+  "PENDING",
+  "SELECTED",
+  "REJECTED",
+  "ARCHIVED",
+] as const;
+
+export type EditEntryStatus = (typeof EDIT_ENTRY_STATUSES)[number];
+
+/**
+ * A cut list entry. The shot, scene, and clip columns are resolved by the API
+ * from the referenced records so a cut list can be read (and exported)
+ * without a second lookup.
+ */
+export interface EditEntryDto {
+  id: string;
+  productionId: string;
+  shotId: string;
+  takeId: string | null;
+  status: EditEntryStatus;
+  notes: string | null;
+  sortOrder: number;
+  reel: string | null;
+  transition: string | null;
+  sourceIn: string | null;
+  sourceOut: string | null;
+  recordIn: string | null;
+  recordOut: string | null;
+  shotNumber: string | null;
+  sceneNumber: string | null;
+  clipFilename: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EditEntryCreateRequest {
+  shotId: string;
+  takeId?: string | null;
+  status?: EditEntryStatus;
+  notes?: string | null;
+  sortOrder?: number;
+  reel?: string | null;
+  transition?: string | null;
+  sourceIn?: string | null;
+  sourceOut?: string | null;
+  recordIn?: string | null;
+  recordOut?: string | null;
+}
+
+export interface EditEntryUpdateRequest {
+  shotId?: string;
+  takeId?: string | null;
+  status?: EditEntryStatus;
+  notes?: string | null;
+  sortOrder?: number;
+  reel?: string | null;
+  transition?: string | null;
+  sourceIn?: string | null;
+  sourceOut?: string | null;
+  recordIn?: string | null;
+  recordOut?: string | null;
+}
+
+export interface EditEntryValues {
+  shotId: string;
+  takeId: string | null;
+  status: EditEntryStatus;
+  notes: string | null;
+  sortOrder: number;
+  reel: string | null;
+  transition: string | null;
+  sourceIn: string | null;
+  sourceOut: string | null;
+  recordIn: string | null;
+  recordOut: string | null;
+}
+
+export interface EditEntryListQuery {
+  page?: number;
+  pageSize?: number;
+  shotId?: string;
+  status?: EditEntryStatus;
+  search?: string;
+  sort?: "sortOrder" | "status" | "createdAt" | "updatedAt";
+}
+
+export type EditEntryResponse = EditEntryDto;
+export type EditEntryListResponse = PaginatedResponse<EditEntryDto>;
 
 export interface ShotListQuery {
   page?: number;

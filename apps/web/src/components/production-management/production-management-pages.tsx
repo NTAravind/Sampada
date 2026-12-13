@@ -6,6 +6,7 @@ import { getWebApiClient } from "@/lib/api-client";
 import { CallSheetManagement } from "@/components/production-management/call-sheet-management";
 import { CastingManagement } from "@/components/production-management/casting-management";
 import { CrewManagement } from "@/components/production-management/crew-management";
+import { EditManagement } from "@/components/production-management/edit-management";
 import { SceneManagement } from "@/components/production-management/scene-management";
 import { ShotManagement } from "@/components/production-management/shot-management";
 import { TaskManagement } from "@/components/production-management/task-management";
@@ -16,7 +17,8 @@ export function ProductionManagementPage({
   resource,
 }: {
   productionId: string;
-  resource: "crew" | "tasks" | "casting" | "scenes" | "shots" | "call-sheets";
+  resource:
+    "crew" | "tasks" | "casting" | "scenes" | "shots" | "edit" | "call-sheets";
 }) {
   const api = getWebApiClient();
   const productionQuery = useQuery({
@@ -52,12 +54,14 @@ function ProductionManagementContent({
 }: {
   productionId: string;
   role: ProductionRole;
-  resource: "crew" | "tasks" | "casting" | "scenes" | "shots" | "call-sheets";
+  resource:
+    "crew" | "tasks" | "casting" | "scenes" | "shots" | "edit" | "call-sheets";
 }) {
   const canReadCrewDirectory = roleHasCapability(role, "crew.read");
   const canReadCasting = roleHasCapability(role, "casting.read");
   const canReadScenes = roleHasCapability(role, "scenes.read");
   const canReadShooting = roleHasCapability(role, "shooting.read");
+  const canReadEdit = roleHasCapability(role, "edit.read");
   const canReadTasks =
     roleHasCapability(role, "tasks.read") ||
     roleHasCapability(role, "tasks.assigned.read");
@@ -120,6 +124,16 @@ function ProductionManagementContent({
         productionId={productionId}
         canManage={roleHasCapability(role, "shooting.manage")}
         canApprove={roleHasCapability(role, "shots.approve")}
+      />
+    );
+  }
+
+  if (resource === "edit") {
+    if (!canReadEdit) return <NoAccess />;
+    return (
+      <EditManagement
+        productionId={productionId}
+        canManage={roleHasCapability(role, "edit.manage")}
       />
     );
   }

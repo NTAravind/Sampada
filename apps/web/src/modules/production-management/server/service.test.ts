@@ -1,4 +1,10 @@
-import type { CallSheetDto, ShotDto, TakeDto, TaskDto } from "@sampada/types";
+import type {
+  CallSheetDto,
+  EditEntryDto,
+  ShotDto,
+  TakeDto,
+  TaskDto,
+} from "@sampada/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
@@ -150,6 +156,31 @@ function takeFixture(overrides: Partial<TakeDto> = {}): TakeDto {
   };
 }
 
+function editEntryFixture(overrides: Partial<EditEntryDto> = {}): EditEntryDto {
+  return {
+    id: "40404040-4040-4404-8404-404040404040",
+    productionId,
+    shotId,
+    takeId,
+    status: "SELECTED",
+    notes: "Hold on the reaction.",
+    sortOrder: 1,
+    reel: "AX",
+    transition: "C",
+    sourceIn: "00:00:10:00",
+    sourceOut: "00:00:22:00",
+    recordIn: null,
+    recordOut: null,
+    shotNumber: "01A",
+    sceneNumber: "01",
+    clipFilename: "ghat_dawn_t01.mp4",
+    createdBy: "30303030-3030-4303-8303-303030303030",
+    createdAt: "2026-12-11T00:00:00.000Z",
+    updatedAt: "2026-12-11T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
 function createRepository(
   overrides: Partial<ProductionManagementRepositoryContract> = {},
 ): ProductionManagementRepositoryContract {
@@ -199,6 +230,12 @@ function createRepository(
     updateTake: vi.fn(async () => null),
     deleteTake: vi.fn(async () => null),
     approveShot: vi.fn(),
+    listEditEntries: vi.fn(async () => ({ rows: [], total: 0 })),
+    listAllEditEntries: vi.fn(async () => []),
+    findEditEntry: vi.fn(async () => null),
+    createEditEntry: vi.fn(),
+    updateEditEntry: vi.fn(async () => null),
+    deleteEditEntry: vi.fn(async () => null),
     ...overrides,
   } as ProductionManagementRepositoryContract;
 }
@@ -485,5 +522,121 @@ describe("ProductionManagementService", () => {
     await expect(service.removeTake(productionId, takeId)).resolves.toEqual({
       id: takeId,
     });
+  });
+
+  it("merges partial cut list updates with the persisted entry", async () => {
+    const current = editEntryFixture();
+    const repository = createRepository({
+      findEditEntry: vi.fn(async () => current),
+      updateEditEntry: vi.fn(async () => current),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateEditEntry(productionId, current.id, {
+      notes: "Trim the head of the shot.",
+    });
+
+    expect(repository.updateEditEntry).toHaveBeenCalledWith(
+      productionId,
+      current.id,
+      {
+        shotId: current.shotId,
+        takeId: current.takeId,
+        status: current.status,
+        notes: "Trim the head of the shot.",
+        sortOrder: current.sortOrder,
+        reel: current.reel,
+        transition: current.transition,
+        sourceIn: current.sourceIn,
+        sourceOut: current.sourceOut,
+        recordIn: current.recordIn,
+        recordOut: current.recordOut,
+      },
+    );
+  });
+
+  it("clears nullable cut list fields when the request sends null", async () => {
+    const current = editEntryFixture();
+    const repository = createRepository({
+      findEditEntry: vi.fn(async () => current),
+      updateEditEntry: vi.fn(async () => current),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateEditEntry(productionId, current.id, {
+      reel: null,
+      takeId: null,
+    });
+
+    expect(repository.updateEditEntry).toHaveBeenCalledWith(
+      productionId,
+      current.id,
+      expect.objectContaining({ reel: null, takeId: null }),
+    );
+  });
+
+  it("requires the edit capabilities for cut list operations", async () => {
+    const repository = createRepository({
+      listEditEntries: vi.fn(async () => ({ rows: [], total: 0 })),
+      createEditEntry: vi.fn(),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.listEditEntries(productionId, { page: 1, pageSize: 25 });
+    expect(authorization.requireProductionCapability).toHaveBeenCalledWith(
+      expect.anything(),
+      "user-id",
+      productionId,
+      "edit.read",
+    );
+
+    await service.createEditEntry(productionId, { shotId });
+    expect(authorization.requireProductionCapability).toHaveBeenCalledWith(
+      expect.anything(),
+      "user-id",
+      productionId,
+      "edit.manage",
+    );
+  });
+
+  it("builds the cut list summary from every entry", async () => {
+    const entries = [
+      editEntryFixture(),
+      editEntryFixture({
+        id: "50505050-5050-4505-8505-505050505050",
+        shotNumber: "01B",
+        status: "REJECTED",
+        sortOrder: 2,
+      }),
+    ];
+    const repository = createRepository({
+      listAllEditEntries: vi.fn(async () => entries),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    const csv = await service.buildEditSummary(productionId, "csv");
+    expect(csv.contentType).toContain("text/csv");
+    expect(csv.body).toContain("sequence,shot_number");
+
+    const edl = await service.buildEditSummary(productionId, "edl");
+    expect(edl.contentType).toContain("text/plain");
+    expect(edl.body).toContain("TITLE: SAMPADA CUT LIST");
+    expect(edl.body).toContain("* FROM CLIP NAME: ghat_dawn_t01.mp4");
   });
 });

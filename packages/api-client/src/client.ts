@@ -2,6 +2,7 @@ import type {
   CallSheetListQuery,
   CastingActorListQuery,
   CrewMemberListQuery,
+  EditEntryListQuery,
   SceneListQuery,
   ShotListQuery,
   TakeListQuery,
@@ -193,6 +194,87 @@ export function createSampadaClient(options: SampadaClientOptions) {
       }
 
       return payload.data as T;
+    } catch (error) {
+      if (error instanceof SampadaApiError) {
+        throw error;
+      }
+
+      const isAbortError =
+        error instanceof Error && error.name === "AbortError";
+
+      if (isAbortError) {
+        throw new SampadaApiError({
+          code: "INTERNAL_ERROR",
+          message: "The request timed out.",
+          status: 408,
+        });
+      }
+
+      options.onRequestError?.(error);
+      throw new SampadaApiError({
+        code: "INTERNAL_ERROR",
+        message: "The API could not be reached.",
+        status: 0,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  /**
+   * Requests a plain-text resource, such as a cut list summary. The response
+   * body is returned verbatim; errors still use the standard JSON envelope.
+   */
+  async function requestText(
+    path: string,
+    requestOptions: RequestOptions = {},
+  ): Promise<string> {
+    const controller = new AbortController();
+    const requestTimeoutMs = requestOptions.timeoutMs ?? timeoutMs;
+    const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
+    const headers = new Headers({ Accept: "text/plain, text/csv" });
+
+    if (requestOptions.authenticated !== false) {
+      const accessToken = await options.getAccessToken();
+      if (!accessToken) {
+        clearTimeout(timeout);
+        throw new SampadaApiError({
+          code: "UNAUTHENTICATED",
+          message: "A valid access token is required.",
+          status: 401,
+        });
+      }
+      headers.set("Authorization", `Bearer ${accessToken}`);
+    }
+
+    try {
+      const response = await fetchImplementation(
+        buildUrl(options.baseUrl, path, requestOptions.query),
+        {
+          method: requestOptions.method ?? "GET",
+          headers,
+          signal: controller.signal,
+        },
+      );
+
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => null);
+        if (isErrorEnvelope(payload)) {
+          throw new SampadaApiError({
+            code: payload.error.code,
+            message: payload.error.message,
+            status: response.status,
+            details: payload.error.details,
+          });
+        }
+        throw new SampadaApiError({
+          code: "INTERNAL_ERROR",
+          message: "The server could not complete the request.",
+          status: response.status,
+        });
+      }
+
+      return await response.text();
     } catch (error) {
       if (error instanceof SampadaApiError) {
         throw error;
@@ -557,6 +639,45 @@ export function createSampadaClient(options: SampadaClientOptions) {
         request<DeleteResult>(
           `/productions/${encodeURIComponent(productionId)}/takes/${encodeURIComponent(takeId)}`,
           { method: "DELETE" },
+        ),
+    },
+
+    editEntries: {
+      list: (productionId: string, query: EditEntryListQuery = {}) =>
+        request<ApiSchemas["EditEntryListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/edit-entries`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["EditEntryCreate"]) =>
+        request<ApiSchemas["EditEntrySuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/edit-entries`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, entryId: string) =>
+        request<ApiSchemas["EditEntrySuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/edit-entries/${encodeURIComponent(entryId)}`,
+        ),
+      update: (
+        productionId: string,
+        entryId: string,
+        input: ApiSchemas["EditEntryUpdate"],
+      ) =>
+        request<ApiSchemas["EditEntrySuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/edit-entries/${encodeURIComponent(entryId)}`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, entryId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/edit-entries/${encodeURIComponent(entryId)}`,
+          { method: "DELETE" },
+        ),
+      summaryCsv: (productionId: string) =>
+        requestText(
+          `/productions/${encodeURIComponent(productionId)}/edit-entries/summary.csv`,
+        ),
+      summaryEdl: (productionId: string) =>
+        requestText(
+          `/productions/${encodeURIComponent(productionId)}/edit-entries/summary.edl`,
         ),
     },
 

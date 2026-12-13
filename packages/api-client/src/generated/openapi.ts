@@ -2096,6 +2096,296 @@ export interface paths {
         };
         trace?: never;
     };
+    "/productions/{productionId}/edit-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List cut list entries
+         * @description Requires the edit.read capability.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                    shotId?: string;
+                    status?: components["schemas"]["EditEntryStatus"];
+                    search?: string;
+                    sort?: "sortOrder" | "status" | "createdAt" | "updatedAt";
+                };
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated cut list entries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EditEntryListSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Create a cut list entry
+         * @description Requires the edit.manage capability. The shot must belong to the production and the take, when given, must belong to the shot.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EditEntryCreate"];
+                };
+            };
+            responses: {
+                /** @description Cut list entry created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EditEntrySuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/edit-entries/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a cut list entry
+         * @description Requires the edit.read capability.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    entryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cut list entry details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EditEntrySuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Delete a cut list entry
+         * @description Requires the edit.manage capability.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    entryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cut list entry deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Update a cut list entry
+         * @description Requires the edit.manage capability. At least one field is required.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    entryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EditEntryUpdate"];
+                };
+            };
+            responses: {
+                /** @description Cut list entry updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EditEntrySuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/edit-entries/summary.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the cut list as CSV
+         * @description Requires the edit.read capability. The summary contains every entry in cut order.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cut list CSV summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/edit-entries/summary.edl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the cut list as a CMX3600 EDL
+         * @description Requires the edit.read capability. The summary contains every entry in cut order.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cut list EDL summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/productions/{productionId}/call-sheets": {
         parameters: {
             query?: never;
@@ -2818,6 +3108,66 @@ export interface components {
             takeNotes?: string | null;
             isFinal?: boolean;
         };
+        /** @enum {string} */
+        EditEntryStatus: "PENDING" | "SELECTED" | "REJECTED" | "ARCHIVED";
+        EditEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productionId: string;
+            /** Format: uuid */
+            shotId: string;
+            /** Format: uuid */
+            takeId: string | null;
+            status: components["schemas"]["EditEntryStatus"];
+            notes: string | null;
+            sortOrder: number;
+            reel: string | null;
+            transition: string | null;
+            sourceIn: string | null;
+            sourceOut: string | null;
+            recordIn: string | null;
+            recordOut: string | null;
+            shotNumber: string | null;
+            sceneNumber: string | null;
+            clipFilename: string | null;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EditEntryCreate: {
+            /** Format: uuid */
+            shotId: string;
+            /** Format: uuid */
+            takeId?: string | null;
+            status?: components["schemas"]["EditEntryStatus"];
+            notes?: string | null;
+            sortOrder?: number;
+            reel?: string | null;
+            transition?: string | null;
+            sourceIn?: string | null;
+            sourceOut?: string | null;
+            recordIn?: string | null;
+            recordOut?: string | null;
+        };
+        EditEntryUpdate: {
+            /** Format: uuid */
+            shotId?: string;
+            /** Format: uuid */
+            takeId?: string | null;
+            status?: components["schemas"]["EditEntryStatus"];
+            notes?: string | null;
+            sortOrder?: number;
+            reel?: string | null;
+            transition?: string | null;
+            sourceIn?: string | null;
+            sourceOut?: string | null;
+            recordIn?: string | null;
+            recordOut?: string | null;
+        };
         CallSheetScene: {
             /** Format: uuid */
             id: string;
@@ -3129,6 +3479,19 @@ export interface components {
             success: true;
             data: {
                 items: components["schemas"]["Take"][];
+                pageInfo: components["schemas"]["PageInfo"];
+            };
+        };
+        EditEntrySuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["EditEntry"];
+        };
+        EditEntryListSuccess: {
+            /** @constant */
+            success: true;
+            data: {
+                items: components["schemas"]["EditEntry"][];
                 pageInfo: components["schemas"]["PageInfo"];
             };
         };

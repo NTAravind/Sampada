@@ -4,6 +4,7 @@ import type {
   CallSheetDto,
   CastingActorDto,
   CrewMemberDto,
+  EditEntryDto,
   PaginatedResponse,
   SceneDto,
   ShotApprovalValues,
@@ -14,6 +15,7 @@ import type {
   TakeDto,
   TakeValues,
 } from "@sampada/types";
+import type { EditEntryValues } from "@sampada/types";
 import type {
   CallSheetCreateInput,
   CallSheetDuplicateInput,
@@ -26,6 +28,9 @@ import type {
   CrewMemberListQueryInput,
   CrewMemberUpdateInput,
   CallSheetListQueryInput,
+  EditEntryCreateInput,
+  EditEntryListQueryInput,
+  EditEntryUpdateInput,
   SceneCreateInput,
   SceneListQueryInput,
   SceneUpdateInput,
@@ -59,12 +64,14 @@ import {
   type CallSheetListOptions,
   type CastingActorListOptions,
   type CrewMemberListOptions,
+  type EditEntryListOptions,
   type SceneListOptions,
   type ShotListOptions,
   type TakeListOptions,
   type TaskCategoryListOptions,
   type TaskListOptions,
 } from "./repository";
+import { buildEditEntryCsv, buildEditEntryEdl } from "./edit-summary";
 
 function pageInfo(page: number, pageSize: number, total: number) {
   return {
@@ -390,6 +397,28 @@ export interface ProductionManagementRepositoryContract {
     productionId: string,
     values: ShotApprovalValues,
   ): Promise<ShotDto>;
+  listEditEntries(
+    productionId: string,
+    options: EditEntryListOptions,
+  ): Promise<{ rows: EditEntryDto[]; total: number }>;
+  findEditEntry(
+    productionId: string,
+    entryId: string,
+  ): Promise<EditEntryDto | null>;
+  listAllEditEntries(productionId: string): Promise<EditEntryDto[]>;
+  createEditEntry(
+    productionId: string,
+    values: EditEntryValues,
+  ): Promise<EditEntryDto>;
+  updateEditEntry(
+    productionId: string,
+    entryId: string,
+    values: EditEntryValues,
+  ): Promise<EditEntryDto | null>;
+  deleteEditEntry(
+    productionId: string,
+    entryId: string,
+  ): Promise<string | null>;
 }
 
 export class ProductionManagementService {
@@ -1797,10 +1826,214 @@ export class ProductionManagementService {
     );
   }
 
+  async listEditEntries(
+    productionId: string,
+    input: EditEntryListQueryInput,
+  ): Promise<PaginatedResponse<EditEntryDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "edit.read",
+    );
+    return this.withDatabaseError(
+      "The cut list could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listEditEntries(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.shotId ? { shotId: input.shotId } : {}),
+            ...(input.status ? { status: input.status } : {}),
+            ...(input.search ? { search: input.search } : {}),
+            ...(input.sort ? { sort: input.sort } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  async getEditEntry(
+    productionId: string,
+    entryId: string,
+  ): Promise<EditEntryDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "edit.read",
+    );
+    return this.withDatabaseError(
+      "The cut list entry could not be loaded.",
+      async () => {
+        const entry = await this.repository.findEditEntry(
+          productionId,
+          entryId,
+        );
+        if (!entry) {
+          throw notFound("Cut list entry was not found.");
+        }
+        return entry;
+      },
+    );
+  }
+
+  async createEditEntry(
+    productionId: string,
+    input: EditEntryCreateInput,
+  ): Promise<EditEntryDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "edit.manage",
+    );
+    return this.withDatabaseError(
+      "The cut list entry could not be created.",
+      async () =>
+        this.repository.createEditEntry(productionId, {
+          shotId: input.shotId,
+          takeId: input.takeId ?? null,
+          status: input.status ?? "PENDING",
+          notes: input.notes ?? null,
+          sortOrder: input.sortOrder ?? 0,
+          reel: input.reel ?? null,
+          transition: input.transition ?? null,
+          sourceIn: input.sourceIn ?? null,
+          sourceOut: input.sourceOut ?? null,
+          recordIn: input.recordIn ?? null,
+          recordOut: input.recordOut ?? null,
+        }),
+      "This shot already has a cut list entry.",
+      "The selected take does not belong to this shot.",
+    );
+  }
+
+  async updateEditEntry(
+    productionId: string,
+    entryId: string,
+    input: EditEntryUpdateInput,
+  ): Promise<EditEntryDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "edit.manage",
+    );
+    return this.withDatabaseError(
+      "The cut list entry could not be updated.",
+      async () => {
+        const current = await this.repository.findEditEntry(
+          productionId,
+          entryId,
+        );
+        if (!current) {
+          throw notFound("Cut list entry was not found.");
+        }
+        const updated = await this.repository.updateEditEntry(
+          productionId,
+          entryId,
+          {
+            shotId: input.shotId ?? current.shotId,
+            takeId: input.takeId === undefined ? current.takeId : input.takeId,
+            status: input.status ?? current.status,
+            notes: input.notes === undefined ? current.notes : input.notes,
+            sortOrder: input.sortOrder ?? current.sortOrder,
+            reel: input.reel === undefined ? current.reel : input.reel,
+            transition:
+              input.transition === undefined
+                ? current.transition
+                : input.transition,
+            sourceIn:
+              input.sourceIn === undefined ? current.sourceIn : input.sourceIn,
+            sourceOut:
+              input.sourceOut === undefined
+                ? current.sourceOut
+                : input.sourceOut,
+            recordIn:
+              input.recordIn === undefined ? current.recordIn : input.recordIn,
+            recordOut:
+              input.recordOut === undefined
+                ? current.recordOut
+                : input.recordOut,
+          },
+        );
+        if (!updated) {
+          throw notFound("Cut list entry was not found.");
+        }
+        return updated;
+      },
+      "This shot already has a cut list entry.",
+      "The selected take does not belong to this shot.",
+    );
+  }
+
+  async removeEditEntry(
+    productionId: string,
+    entryId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "edit.manage",
+    );
+    return this.withDatabaseError(
+      "The cut list entry could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteEditEntry(productionId, entryId);
+        if (!id) {
+          throw notFound("Cut list entry was not found.");
+        }
+        return { id };
+      },
+    );
+  }
+
+  /**
+   * Builds a cut list summary. The full list is exported in cut order, not
+   * in pages, so the summary always matches the editor's timeline.
+   */
+  async buildEditSummary(
+    productionId: string,
+    format: "csv" | "edl",
+  ): Promise<{ filename: string; contentType: string; body: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "edit.read",
+    );
+    return this.withDatabaseError(
+      "The cut list summary could not be generated.",
+      async () => {
+        const entries = await this.repository.listAllEditEntries(productionId);
+        if (format === "csv") {
+          return {
+            filename: "sampada-cut-list.csv",
+            contentType: "text/csv; charset=utf-8",
+            body: buildEditEntryCsv(entries),
+          };
+        }
+        return {
+          filename: "sampada-cut-list.edl",
+          contentType: "text/plain; charset=utf-8",
+          body: buildEditEntryEdl(entries),
+        };
+      },
+    );
+  }
+
   private async withDatabaseError<T>(
     fallbackMessage: string,
     operation: () => Promise<T>,
     conflictMessage?: string,
+    foreignKeyMessage?: string,
   ): Promise<T> {
     try {
       return await operation();
@@ -1811,6 +2044,7 @@ export class ProductionManagementService {
       throw mapDatabaseError(error, {
         fallbackMessage,
         ...(conflictMessage ? { conflictMessage } : {}),
+        ...(foreignKeyMessage ? { foreignKeyMessage } : {}),
       });
     }
   }

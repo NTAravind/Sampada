@@ -450,6 +450,85 @@ export type Database = {
           },
         ]
       }
+      edit_entries: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          notes: string | null
+          production_id: string
+          record_in: string | null
+          record_out: string | null
+          reel: string | null
+          shot_id: string
+          sort_order: number
+          source_in: string | null
+          source_out: string | null
+          status: Database["public"]["Enums"]["edit_entry_status"]
+          take_id: string | null
+          transition: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          notes?: string | null
+          production_id: string
+          record_in?: string | null
+          record_out?: string | null
+          reel?: string | null
+          shot_id: string
+          sort_order?: number
+          source_in?: string | null
+          source_out?: string | null
+          status?: Database["public"]["Enums"]["edit_entry_status"]
+          take_id?: string | null
+          transition?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          notes?: string | null
+          production_id?: string
+          record_in?: string | null
+          record_out?: string | null
+          reel?: string | null
+          shot_id?: string
+          sort_order?: number
+          source_in?: string | null
+          source_out?: string | null
+          status?: Database["public"]["Enums"]["edit_entry_status"]
+          take_id?: string | null
+          transition?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "edit_entries_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edit_entries_shot_id_fkey"
+            columns: ["shot_id"]
+            isOneToOne: false
+            referencedRelation: "shots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edit_entries_take_id_fkey"
+            columns: ["take_id"]
+            isOneToOne: false
+            referencedRelation: "takes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invitations: {
         Row: {
           accepted_at: string | null
@@ -1182,6 +1261,46 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_edit_entry: {
+        Args: {
+          entry_notes?: string
+          entry_record_in?: string
+          entry_record_out?: string
+          entry_reel?: string
+          entry_sort_order?: number
+          entry_source_in?: string
+          entry_source_out?: string
+          entry_status?: Database["public"]["Enums"]["edit_entry_status"]
+          entry_transition?: string
+          target_production_id: string
+          target_shot_id: string
+          target_take_id?: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          notes: string | null
+          production_id: string
+          record_in: string | null
+          record_out: string | null
+          reel: string | null
+          shot_id: string
+          sort_order: number
+          source_in: string | null
+          source_out: string | null
+          status: Database["public"]["Enums"]["edit_entry_status"]
+          take_id: string | null
+          transition: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "edit_entries"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_production: {
         Args: {
           production_logline?: string
@@ -1424,6 +1543,10 @@ export type Database = {
       }
       delete_crew_member: {
         Args: { target_crew_member_id: string; target_production_id: string }
+        Returns: string
+      }
+      delete_edit_entry: {
+        Args: { target_entry_id: string; target_production_id: string }
         Returns: string
       }
       delete_production: {
@@ -1682,6 +1805,47 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      update_edit_entry: {
+        Args: {
+          new_notes: string
+          new_record_in: string
+          new_record_out: string
+          new_reel: string
+          new_shot_id: string
+          new_sort_order: number
+          new_source_in: string
+          new_source_out: string
+          new_status: Database["public"]["Enums"]["edit_entry_status"]
+          new_take_id: string
+          new_transition: string
+          target_entry_id: string
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          notes: string | null
+          production_id: string
+          record_in: string | null
+          record_out: string | null
+          reel: string | null
+          shot_id: string
+          sort_order: number
+          source_in: string | null
+          source_out: string | null
+          status: Database["public"]["Enums"]["edit_entry_status"]
+          take_id: string | null
+          transition: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "edit_entries"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_production: {
         Args: {
           clear_logline?: boolean
@@ -1914,6 +2078,7 @@ export type Database = {
         | "VFX"
         | "PRODUCTION"
         | "MARKETING"
+      edit_entry_status: "PENDING" | "SELECTED" | "REJECTED" | "ARCHIVED"
       invitation_status: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED"
       production_method: "PRACTICAL" | "HYBRID" | "FULL_VFX"
       production_role:
@@ -2087,6 +2252,7 @@ export const Constants = {
         "PRODUCTION",
         "MARKETING",
       ],
+      edit_entry_status: ["PENDING", "SELECTED", "REJECTED", "ARCHIVED"],
       invitation_status: ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"],
       production_method: ["PRACTICAL", "HYBRID", "FULL_VFX"],
       production_role: [

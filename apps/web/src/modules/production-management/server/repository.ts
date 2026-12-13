@@ -8,6 +8,8 @@ import type {
   CastingActorDto,
   CastingPhotoMimeType,
   CrewMemberDto,
+  EditEntryDto,
+  EditEntryValues,
   SceneDto,
   ShotApprovalValues,
   ShotDto,
@@ -36,6 +38,19 @@ type CallSheetCastRow = Database["public"]["Tables"]["call_sheet_cast"]["Row"];
 
 type TakeRow = Database["public"]["Tables"]["takes"]["Row"];
 type ShotRow = Database["public"]["Tables"]["shots"]["Row"];
+type EditEntryRow = Database["public"]["Tables"]["edit_entries"]["Row"];
+
+/**
+ * An edit entry joined with the shot and take it references. The relations
+ * are optional because the API resolves them through PostgREST embeds.
+ */
+type EditEntryWithRelations = EditEntryRow & {
+  shots: {
+    shot_number: string;
+    scenes: { scene_number: string } | null;
+  } | null;
+  takes: { clip_filename: string } | null;
+};
 
 export interface RepositoryPage<T> {
   rows: T[];
@@ -57,6 +72,15 @@ export interface TakeListOptions {
   shotId?: string;
   isFinal?: boolean;
   sort?: "takeNumber" | "isFinal" | "createdAt" | "updatedAt";
+}
+
+export interface EditEntryListOptions {
+  page: number;
+  pageSize: number;
+  shotId?: string;
+  status?: Database["public"]["Enums"]["edit_entry_status"];
+  search?: string;
+  sort?: "sortOrder" | "status" | "createdAt" | "updatedAt";
 }
 
 export interface CrewMemberListOptions {
@@ -351,6 +375,30 @@ function toTakeDto(row: TakeRow): TakeDto {
     > | null,
     takeNotes: row.take_notes,
     isFinal: row.is_final,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toEditEntryDto(row: EditEntryWithRelations): EditEntryDto {
+  return {
+    id: row.id,
+    productionId: row.production_id,
+    shotId: row.shot_id,
+    takeId: row.take_id,
+    status: row.status,
+    notes: row.notes,
+    sortOrder: row.sort_order,
+    reel: row.reel,
+    transition: row.transition,
+    sourceIn: row.source_in,
+    sourceOut: row.source_out,
+    recordIn: row.record_in,
+    recordOut: row.record_out,
+    shotNumber: row.shots?.shot_number ?? null,
+    sceneNumber: row.shots?.scenes?.scene_number ?? null,
+    clipFilename: row.takes?.clip_filename ?? null,
     createdBy: row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -1418,6 +1466,170 @@ export class ProductionManagementRepository {
       throw new Error("approve_shot returned no record.");
     }
     return toShotDto(data);
+  }
+
+  async listEditEntries(
+    productionId: string,
+    options: EditEntryListOptions,
+  ): Promise<RepositoryPage<EditEntryDto>> {
+    let query = this.supabase
+      .from("edit_entries")
+      .select(
+        "*, shots!inner (shot_number, scenes:scene_id (scene_number)), takes:take_id (clip_filename)",
+        { count: "exact" },
+      )
+      .eq("production_id", productionId);
+
+    if (options.shotId) {
+      query = query.eq("shot_id", options.shotId);
+    }
+    if (options.status) {
+      query = query.eq("status", options.status);
+    }
+    if (options.search) {
+      // `shots!inner` makes PostgREST filter on the embedded shot, so the
+      // pagination counts stay correct.
+      query = query.filter(
+        "shots.shot_number",
+        "ilike",
+        `%${escapeLikePattern(options.search)}%`,
+      );
+    }
+
+    const sort = options.sort ?? "sortOrder";
+    const sortColumn =
+      sort === "sortOrder"
+        ? "sort_order"
+        : sort === "status"
+          ? "status"
+          : sort === "createdAt"
+            ? "created_at"
+            : "updated_at";
+    const { start, end } = pageRange(options.page, options.pageSize);
+    const { data, error, count } = await query
+      .order(sortColumn, { ascending: !isDescendingSort(sort) })
+      .range(start, end);
+
+    assertDatabaseSuccess(error);
+    const rows = (data ?? []) as unknown as EditEntryWithRelations[];
+    return {
+      rows: rows.map(toEditEntryDto),
+      total: count ?? rows.length,
+    };
+  }
+
+  async listAllEditEntries(productionId: string): Promise<EditEntryDto[]> {
+    const { data, error } = await this.supabase
+      .from("edit_entries")
+      .select(
+        "*, shots:shot_id (shot_number, scenes:scene_id (scene_number)), takes:take_id (clip_filename)",
+      )
+      .eq("production_id", productionId)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true });
+
+    assertDatabaseSuccess(error);
+    const rows = (data ?? []) as unknown as EditEntryWithRelations[];
+    return rows.map(toEditEntryDto);
+  }
+
+  async findEditEntry(
+    productionId: string,
+    entryId: string,
+  ): Promise<EditEntryDto | null> {
+    const { data, error } = await this.supabase
+      .from("edit_entries")
+      .select(
+        "*, shots:shot_id (shot_number, scenes:scene_id (scene_number)), takes:take_id (clip_filename)",
+      )
+      .eq("production_id", productionId)
+      .eq("id", entryId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    return data
+      ? toEditEntryDto(data as unknown as EditEntryWithRelations)
+      : null;
+  }
+
+  async createEditEntry(
+    productionId: string,
+    values: EditEntryValues,
+  ): Promise<EditEntryDto> {
+    const { data, error } = await this.supabase.rpc("create_edit_entry", {
+      target_production_id: productionId,
+      target_shot_id: values.shotId,
+      ...(values.takeId ? { target_take_id: values.takeId } : {}),
+      entry_status: values.status,
+      ...(values.notes ? { entry_notes: values.notes } : {}),
+      entry_sort_order: values.sortOrder,
+      ...(values.reel ? { entry_reel: values.reel } : {}),
+      ...(values.transition ? { entry_transition: values.transition } : {}),
+      ...(values.sourceIn ? { entry_source_in: values.sourceIn } : {}),
+      ...(values.sourceOut ? { entry_source_out: values.sourceOut } : {}),
+      ...(values.recordIn ? { entry_record_in: values.recordIn } : {}),
+      ...(values.recordOut ? { entry_record_out: values.recordOut } : {}),
+    });
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      throw new Error("create_edit_entry returned no record.");
+    }
+    const created = data as EditEntryRow;
+    // The RPC returns the raw row; re-read it so the response carries the
+    // resolved shot, scene, and clip columns.
+    return (
+      (await this.findEditEntry(productionId, created.id)) ?? {
+        ...toEditEntryDto({ ...created, shots: null, takes: null }),
+      }
+    );
+  }
+
+  async updateEditEntry(
+    productionId: string,
+    entryId: string,
+    values: EditEntryValues,
+  ): Promise<EditEntryDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_entry_id: entryId,
+      new_shot_id: values.shotId,
+      new_take_id: values.takeId,
+      new_status: values.status,
+      new_notes: values.notes,
+      new_sort_order: values.sortOrder,
+      new_reel: values.reel,
+      new_transition: values.transition,
+      new_source_in: values.sourceIn,
+      new_source_out: values.sourceOut,
+      new_record_in: values.recordIn,
+      new_record_out: values.recordOut,
+    } as unknown as Database["public"]["Functions"]["update_edit_entry"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("update_edit_entry", args);
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    const updated = data as EditEntryRow;
+    return (
+      (await this.findEditEntry(productionId, updated.id)) ?? {
+        ...toEditEntryDto({ ...updated, shots: null, takes: null }),
+      }
+    );
+  }
+
+  async deleteEditEntry(
+    productionId: string,
+    entryId: string,
+  ): Promise<string | null> {
+    const { data, error } = await this.supabase.rpc("delete_edit_entry", {
+      target_production_id: productionId,
+      target_entry_id: entryId,
+    });
+
+    assertDatabaseSuccess(error);
+    return data;
   }
 
   async listCallSheets(

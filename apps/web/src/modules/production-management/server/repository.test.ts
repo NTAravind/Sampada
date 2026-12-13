@@ -234,4 +234,139 @@ describe("ProductionManagementRepository", () => {
       target_take_id: "66666666-6666-4666-8666-666666666666",
     });
   });
+
+  it("creates a cut list entry through create_edit_entry", async () => {
+    const createdEntry = {
+      id: "aaaa1111-1111-4111-8111-111111111111",
+      production_id: "22222222-2222-4222-8222-222222222222",
+      shot_id: "55555555-5555-4555-8555-555555555555",
+      take_id: "66666666-6666-4666-8666-666666666666",
+      status: "SELECTED",
+      notes: "Hold on the reaction",
+      sort_order: 3,
+      reel: "AX",
+      transition: "C",
+      source_in: "00:00:10:00",
+      source_out: "00:00:22:00",
+      record_in: null,
+      record_out: null,
+      created_by: "88888888-8888-4888-8888-888888888888",
+      created_at: "2026-12-11T00:00:00.000Z",
+      updated_at: "2026-12-11T00:00:00.000Z",
+    } as unknown as Database["public"]["Tables"]["edit_entries"]["Row"];
+    const rpc = vi.fn(
+      async (
+        ...arguments_: [string, Record<string, unknown>]
+      ): Promise<{
+        data: Database["public"]["Tables"]["edit_entries"]["Row"];
+        error: null;
+      }> => {
+        void arguments_;
+        return { data: createdEntry, error: null };
+      },
+    );
+    const builder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn(async () => ({
+        data: {
+          ...createdEntry,
+          shots: {
+            shot_number: "01A",
+            scenes: { scene_number: "01" },
+          },
+          takes: { clip_filename: "ghat_dawn_t01.mp4" },
+        },
+        error: null,
+      })),
+    };
+    builder.select.mockReturnValue(builder);
+    builder.eq.mockReturnValue(builder);
+    const from = vi.fn(() => builder);
+
+    const repository = new ProductionManagementRepository({
+      rpc,
+      from,
+    } as unknown as SupabaseClient<Database>);
+
+    const created = await repository.createEditEntry(
+      "22222222-2222-4222-8222-222222222222",
+      {
+        shotId: "55555555-5555-4555-8555-555555555555",
+        takeId: "66666666-6666-4666-8666-666666666666",
+        status: "SELECTED",
+        notes: "Hold on the reaction",
+        sortOrder: 3,
+        reel: "AX",
+        transition: "C",
+        sourceIn: "00:00:10:00",
+        sourceOut: "00:00:22:00",
+        recordIn: null,
+        recordOut: null,
+      },
+    );
+
+    expect(rpc).toHaveBeenCalledWith(
+      "create_edit_entry",
+      expect.objectContaining({
+        target_production_id: "22222222-2222-4222-8222-222222222222",
+        target_shot_id: "55555555-5555-4555-8555-555555555555",
+        target_take_id: "66666666-6666-4666-8666-666666666666",
+        entry_status: "SELECTED",
+        entry_sort_order: 3,
+        entry_source_in: "00:00:10:00",
+      }),
+    );
+    const args = rpc.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(args).not.toHaveProperty("entry_record_in");
+    expect(args).not.toHaveProperty("entry_record_out");
+    expect(created).toMatchObject({
+      id: createdEntry.id,
+      shotNumber: "01A",
+      sceneNumber: "01",
+      clipFilename: "ghat_dawn_t01.mp4",
+    });
+  });
+
+  it("clears nullable cut list columns with SQL null on update", async () => {
+    const rpc = vi.fn(
+      async (
+        ...arguments_: [string, Record<string, unknown>]
+      ): Promise<{ data: null; error: null }> => {
+        void arguments_;
+        return { data: null, error: null };
+      },
+    );
+    const repository = new ProductionManagementRepository({
+      rpc,
+    } as unknown as SupabaseClient<Database>);
+
+    await repository.updateEditEntry(
+      "22222222-2222-4222-8222-222222222222",
+      "aaaa1111-1111-4111-8111-111111111111",
+      {
+        shotId: "55555555-5555-4555-8555-555555555555",
+        takeId: null,
+        status: "PENDING",
+        notes: null,
+        sortOrder: 0,
+        reel: null,
+        transition: null,
+        sourceIn: null,
+        sourceOut: null,
+        recordIn: null,
+        recordOut: null,
+      },
+    );
+
+    const args = rpc.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(args.new_take_id).toBeNull();
+    expect(args.new_notes).toBeNull();
+    expect(args.new_reel).toBeNull();
+    expect(args.new_transition).toBeNull();
+    expect(args.new_source_in).toBeNull();
+    expect(args.new_source_out).toBeNull();
+    expect(args.new_record_in).toBeNull();
+    expect(args.new_record_out).toBeNull();
+  });
 });

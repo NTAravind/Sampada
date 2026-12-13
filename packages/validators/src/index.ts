@@ -5,6 +5,7 @@ import {
   CREW_AVAILABILITIES,
   CREW_DEPARTMENTS,
   CONFIRMATION_STATUSES,
+  EDIT_ENTRY_STATUSES,
   PRODUCTION_METHODS,
   PRODUCTION_ROLES,
   SHOOTING_STATUSES,
@@ -740,6 +741,82 @@ export const shotApprovalSchema = z
   })
   .strict();
 
+export const editEntryStatusSchema = z.enum(EDIT_ENTRY_STATUSES);
+
+export const editEntryTimecodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{2}:\d{2}:\d{2}:\d{2}$/, "Enter timecode as HH:MM:SS:FF.");
+
+export const editEntryReelSchema = z
+  .string()
+  .trim()
+  .min(1, "Reel name is required.")
+  .max(8, "Reel name must be 8 characters or less.");
+
+export const editEntryTransitionSchema = z
+  .string()
+  .trim()
+  .min(1, "Transition is required.")
+  .max(20, "Transition must be 20 characters or less.");
+
+export const editEntryNotesSchema = z
+  .string()
+  .trim()
+  .max(5000, "Notes must be 5000 characters or less.")
+  .nullable()
+  .optional();
+
+export const editEntrySortOrderSchema = z
+  .number()
+  .int("Sort order must be a whole number.")
+  .min(0, "Sort order must be zero or greater.")
+  .max(100000, "Sort order must be 100000 or less.");
+
+export const editEntryCreateSchema = z
+  .object({
+    shotId: uuidSchema,
+    takeId: uuidSchema.nullable().optional(),
+    status: editEntryStatusSchema.optional(),
+    notes: editEntryNotesSchema,
+    sortOrder: editEntrySortOrderSchema.optional(),
+    reel: editEntryReelSchema.nullable().optional(),
+    transition: editEntryTransitionSchema.nullable().optional(),
+    sourceIn: editEntryTimecodeSchema.nullable().optional(),
+    sourceOut: editEntryTimecodeSchema.nullable().optional(),
+    recordIn: editEntryTimecodeSchema.nullable().optional(),
+    recordOut: editEntryTimecodeSchema.nullable().optional(),
+  })
+  .strict();
+
+export const editEntryUpdateSchema = z
+  .object({
+    shotId: uuidSchema.optional(),
+    takeId: uuidSchema.nullable().optional(),
+    status: editEntryStatusSchema.optional(),
+    notes: editEntryNotesSchema,
+    sortOrder: editEntrySortOrderSchema.optional(),
+    reel: editEntryReelSchema.nullable().optional(),
+    transition: editEntryTransitionSchema.nullable().optional(),
+    sourceIn: editEntryTimecodeSchema.nullable().optional(),
+    sourceOut: editEntryTimecodeSchema.nullable().optional(),
+    recordIn: editEntryTimecodeSchema.nullable().optional(),
+    recordOut: editEntryTimecodeSchema.nullable().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const editEntryListQuerySchema = phase2PaginationSchema
+  .extend({
+    shotId: uuidSchema.optional(),
+    status: editEntryStatusSchema.optional(),
+    search: z.string().trim().min(1).max(500).optional(),
+    sort: z.enum(["sortOrder", "status", "createdAt", "updatedAt"]).optional(),
+  })
+  .strict();
+
 // Type exports
 export type ShotCreateInput = z.infer<typeof shotCreateSchema>;
 export type ShotUpdateInput = z.infer<typeof shotUpdateSchema>;
@@ -747,4 +824,7 @@ export type ShotListQueryInput = z.infer<typeof shotListQuerySchema>;
 export type TakeCreateInput = z.infer<typeof takeCreateSchema>;
 export type TakeUpdateInput = z.infer<typeof takeUpdateSchema>;
 export type TakeListQueryInput = z.infer<typeof takeListQuerySchema>;
+export type EditEntryCreateInput = z.infer<typeof editEntryCreateSchema>;
+export type EditEntryUpdateInput = z.infer<typeof editEntryUpdateSchema>;
+export type EditEntryListQueryInput = z.infer<typeof editEntryListQuerySchema>;
 export type ShotApprovalInput = z.infer<typeof shotApprovalSchema>;

@@ -27,6 +27,7 @@ tags:
   - name: Scenes
   - name: Shots
   - name: Takes
+  - name: Edit
   - name: Call Sheets
 security:
   - bearerAuth: []
@@ -1433,6 +1434,188 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/edit-entries:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Edit]
+      summary: List cut list entries
+      description: Requires the edit.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: shotId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/EditEntryStatus"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [sortOrder, status, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated cut list entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditEntryListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Edit]
+      summary: Create a cut list entry
+      description: Requires the edit.manage capability. The shot must belong to the production and the take, when given, must belong to the shot.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditEntryCreate"
+      responses:
+        "201":
+          description: Cut list entry created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditEntrySuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/edit-entries/{entryId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Edit]
+      summary: Get a cut list entry
+      description: Requires the edit.read capability.
+      responses:
+        "200":
+          description: Cut list entry details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditEntrySuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Edit]
+      summary: Update a cut list entry
+      description: Requires the edit.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditEntryUpdate"
+      responses:
+        "200":
+          description: Cut list entry updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditEntrySuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Edit]
+      summary: Delete a cut list entry
+      description: Requires the edit.manage capability.
+      responses:
+        "200":
+          description: Cut list entry deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/edit-entries/summary.csv:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Edit]
+      summary: Download the cut list as CSV
+      description: Requires the edit.read capability. The summary contains every entry in cut order.
+      responses:
+        "200":
+          description: Cut list CSV summary
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /productions/{productionId}/edit-entries/summary.edl:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Edit]
+      summary: Download the cut list as a CMX3600 EDL
+      description: Requires the edit.read capability. The summary contains every entry in cut order.
+      responses:
+        "200":
+          description: Cut list EDL summary
+          content:
+            text/plain:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /productions/{productionId}/call-sheets:
     parameters:
       - $ref: "#/components/parameters/ProductionId"
@@ -2807,6 +2990,164 @@ components:
           maxLength: 5000
         isFinal:
           type: boolean
+    EditEntryStatus:
+      type: string
+      enum: [PENDING, SELECTED, REJECTED, ARCHIVED]
+    EditEntry:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          shotId,
+          takeId,
+          status,
+          notes,
+          sortOrder,
+          reel,
+          transition,
+          sourceIn,
+          sourceOut,
+          recordIn,
+          recordOut,
+          shotNumber,
+          sceneNumber,
+          clipFilename,
+          createdBy,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        shotId:
+          type: string
+          format: uuid
+        takeId:
+          type: [string, "null"]
+          format: uuid
+        status:
+          $ref: "#/components/schemas/EditEntryStatus"
+        notes:
+          type: [string, "null"]
+          maxLength: 5000
+        sortOrder:
+          type: integer
+          minimum: 0
+        reel:
+          type: [string, "null"]
+          maxLength: 8
+        transition:
+          type: [string, "null"]
+          maxLength: 20
+        sourceIn:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        sourceOut:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        recordIn:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        recordOut:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        shotNumber:
+          type: [string, "null"]
+        sceneNumber:
+          type: [string, "null"]
+        clipFilename:
+          type: [string, "null"]
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    EditEntryCreate:
+      type: object
+      additionalProperties: false
+      required: [shotId]
+      properties:
+        shotId:
+          type: string
+          format: uuid
+        takeId:
+          type: [string, "null"]
+          format: uuid
+        status:
+          $ref: "#/components/schemas/EditEntryStatus"
+        notes:
+          type: [string, "null"]
+          maxLength: 5000
+        sortOrder:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        reel:
+          type: [string, "null"]
+          maxLength: 8
+        transition:
+          type: [string, "null"]
+          maxLength: 20
+        sourceIn:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        sourceOut:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        recordIn:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        recordOut:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+    EditEntryUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        shotId:
+          type: string
+          format: uuid
+        takeId:
+          type: [string, "null"]
+          format: uuid
+        status:
+          $ref: "#/components/schemas/EditEntryStatus"
+        notes:
+          type: [string, "null"]
+          maxLength: 5000
+        sortOrder:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        reel:
+          type: [string, "null"]
+          maxLength: 8
+        transition:
+          type: [string, "null"]
+          maxLength: 20
+        sourceIn:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        sourceOut:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        recordIn:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
+        recordOut:
+          type: [string, "null"]
+          pattern: "^\\d{2}:\\d{2}:\\d{2}:\\d{2}$"
     CallSheetScene:
       type: object
       additionalProperties: false
@@ -3566,6 +3907,33 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/Take"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    EditEntrySuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/EditEntry"
+    EditEntryListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/EditEntry"
             pageInfo:
               $ref: "#/components/schemas/PageInfo"
     CallSheetSuccess:

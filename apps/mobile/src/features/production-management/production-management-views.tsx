@@ -16,6 +16,7 @@ import {
   CallSheetCard,
   CastingCard,
   CrewCard,
+  EditEntryCard,
   SceneCard,
   ShotCard,
   TakeCard,
@@ -30,6 +31,8 @@ import {
   castingUpdatePayload,
   crewCreatePayload,
   crewUpdatePayload,
+  editEntryCreatePayload,
+  editEntryUpdatePayload,
   sceneCreatePayload,
   sceneUpdatePayload,
   shotCreatePayload,
@@ -1078,6 +1081,194 @@ function TakesSection({
         </Text>
       ) : null}
     </View>
+  );
+}
+
+const editEntryFields: FormFieldDefinition[] = [
+  { key: "shotId", label: "Shot ID", placeholder: "Shot UUID" },
+  { key: "takeId", label: "Take ID", placeholder: "Take UUID" },
+  { key: "status", label: "Editorial status", placeholder: "PENDING" },
+  { key: "sortOrder", label: "Sort order", keyboardType: "numeric" },
+  { key: "reel", label: "Reel", placeholder: "AX" },
+  { key: "transition", label: "Transition", placeholder: "C" },
+  { key: "sourceIn", label: "Source in", placeholder: "00:00:10:00" },
+  { key: "sourceOut", label: "Source out", placeholder: "00:00:22:00" },
+  { key: "recordIn", label: "Record in", placeholder: "00:00:00:00" },
+  { key: "recordOut", label: "Record out", placeholder: "00:00:12:00" },
+  { key: "notes", label: "Notes", multiline: true },
+];
+
+export function EditView({ productionId, role }: ManagementViewProps) {
+  const api = getMobileApiClient();
+  const queryClient = useQueryClient();
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string>();
+  const [formError, setFormError] = useState<string>();
+  const [values, setValue] = useFormValues({
+    shotId: "",
+    takeId: "",
+    status: "PENDING",
+    sortOrder: "0",
+    reel: "",
+    transition: "",
+    sourceIn: "",
+    sourceOut: "",
+    recordIn: "",
+    recordOut: "",
+    notes: "",
+  });
+  const canRead = roleHasCapability(role, "edit.read");
+  const canManage = roleHasCapability(role, "edit.manage");
+
+  const query = useQuery({
+    queryKey: ["mobile", "production", productionId, "edit-entries"],
+    queryFn: () => api.editEntries.list(productionId, { pageSize: 100 }),
+    enabled: canRead,
+  });
+  const shotsQuery = useQuery({
+    queryKey: ["mobile", "production", productionId, "shots"],
+    queryFn: () => api.shots.list(productionId, { pageSize: 100 }),
+    enabled: canRead,
+  });
+
+  const mutation = useMutation({
+    mutationFn: async (input: {
+      id?: string | undefined;
+      values: Record<string, string>;
+    }) => {
+      if (input.id) {
+        return api.editEntries.update(
+          productionId,
+          input.id,
+          editEntryUpdatePayload(input.values),
+        );
+      }
+      return api.editEntries.create(
+        productionId,
+        editEntryCreatePayload(input.values),
+      );
+    },
+    onSuccess: async () => {
+      setIsFormOpen(false);
+      setEditingId(undefined);
+      await queryClient.invalidateQueries({
+        queryKey: ["mobile", "production", productionId, "edit-entries"],
+      });
+    },
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.editEntries.remove(productionId, id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["mobile", "production", productionId, "edit-entries"],
+      });
+    },
+  });
+
+  const shots = shotsQuery.data?.items ?? [];
+
+  function submit() {
+    const shotId = values.shotId?.trim();
+    if (!shotId) {
+      setFormError("A shot is required before adding a cut list entry.");
+      return;
+    }
+    const knownShot = shots.some((shot) => shot.id === shotId);
+    if (!knownShot) {
+      setFormError("That shot does not belong to this production.");
+      return;
+    }
+    setFormError(undefined);
+    mutation.mutate(editingId ? { id: editingId, values } : { values });
+  }
+
+  if (!canRead) {
+    return (
+      <StateMessage
+        eyebrow="Restricted module"
+        message="Your production role does not include access to this resource."
+        title="This module is not available."
+      />
+    );
+  }
+
+  return (
+    <ResourceView
+      title="Cut list"
+      description="Editorial order for the assembly: statuses, selected takes, timecodes, and conform notes."
+      isLoading={query.isPending}
+      error={query.error}
+      onRetry={() => void query.refetch()}
+      isEmpty={(query.data?.items.length ?? 0) === 0}
+      emptyTitle="No cut list entries"
+      emptyDescription="Add the first entry to start the editorial order."
+      action={
+        canManage
+          ? {
+              label: isFormOpen ? "Close form" : "Add entry",
+              onPress: () => {
+                setFormError(undefined);
+                setEditingId(undefined);
+                setValue("shotId", shots[0]?.id ?? "");
+                setValue("takeId", "");
+                setValue("status", "PENDING");
+                setValue("sortOrder", "0");
+                setValue("reel", "");
+                setValue("transition", "");
+                setValue("sourceIn", "");
+                setValue("sourceOut", "");
+                setValue("recordIn", "");
+                setValue("recordOut", "");
+                setValue("notes", "");
+                setIsFormOpen((open) => !open);
+              },
+            }
+          : undefined
+      }
+    >
+      {isFormOpen && canManage ? (
+        <FormContainer
+          fields={editEntryFields}
+          values={values}
+          onChange={setValue}
+          isPending={mutation.isPending}
+          error={formError ? new Error(formError) : mutation.error}
+          onCancel={() => {
+            setFormError(undefined);
+            setIsFormOpen(false);
+          }}
+          onSubmit={submit}
+        />
+      ) : null}
+      {query.data?.items.map((entry) => (
+        <EditEntryCard
+          key={entry.id}
+          entry={entry}
+          onEdit={
+            canManage
+              ? () => {
+                  setEditingId(entry.id);
+                  setValue("shotId", entry.shotId);
+                  setValue("takeId", entry.takeId ?? "");
+                  setValue("status", entry.status);
+                  setValue("sortOrder", String(entry.sortOrder));
+                  setValue("reel", entry.reel ?? "");
+                  setValue("transition", entry.transition ?? "");
+                  setValue("sourceIn", entry.sourceIn ?? "");
+                  setValue("sourceOut", entry.sourceOut ?? "");
+                  setValue("recordIn", entry.recordIn ?? "");
+                  setValue("recordOut", entry.recordOut ?? "");
+                  setValue("notes", entry.notes ?? "");
+                  setIsFormOpen(true);
+                }
+              : undefined
+          }
+          onDelete={
+            canManage ? () => deleteMutation.mutate(entry.id) : undefined
+          }
+        />
+      ))}
+    </ResourceView>
   );
 }
 

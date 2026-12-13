@@ -38,6 +38,11 @@ const navigationItems = [
     capability: "shooting.read" as const,
   },
   {
+    href: "/edit",
+    label: "Edit",
+    capability: "edit.read" as const,
+  },
+  {
     href: "/call-sheets",
     label: "Call sheets",
     capability: "schedules.read" as const,

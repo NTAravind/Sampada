@@ -68,8 +68,8 @@ Hiding a web/mobile control is not considered an authorization control. Missing 
 ## Production isolation
 
 - RLS policies scope production-owned rows to the caller's memberships and capabilities.
-- Every Phase 2 and Phase 3 table and child row carries `production_id`.
-- Composite `(id, production_id)` foreign keys prevent task assignees, call-sheet participants, scene references, shots, and takes from crossing production boundaries.
+- Every Phase 2, Phase 3, and Phase 4 table and child row carries `production_id`.
+- Composite `(id, production_id)` foreign keys prevent task assignees, call-sheet participants, scene references, shots, takes, and cut list entries from crossing production boundaries.
 - The API does not accept a role as proof of membership.
 - A production that is inaccessible to the caller returns `404`, not `403`, to avoid disclosing its existence.
 - The API integration and pgTAP suites create independent users/productions and verify denial in both directions.
@@ -86,8 +86,11 @@ The TypeScript capability map and PostgreSQL `private.role_has_capability` mirro
 - `scenes.read`: read the planning-scene directory.
 - `schedules.read`: read all call sheets.
 - `shooting.read`: read shots and takes.
+- `edit.read`: read the editorial cut list.
 
 Shooting writes are separate capabilities: `shooting.manage` creates, updates, and deletes shots and takes, while `shots.approve` alone approves a shot against a take. `OWNER`, `PRODUCER`, `DIRECTOR`, and `FIRST_ASSISTANT_DIRECTOR` hold `shots.approve`; `DOP`, `CAMERA`, and `DIT` hold `shooting.manage` but not approval.
+
+Cut list writes are separate capabilities too: `edit.manage` creates, updates, and deletes cut list entries. `OWNER`, `PRODUCER`, `DIRECTOR`, and `EDITOR` hold `edit.manage`; `FIRST_ASSISTANT_DIRECTOR` and `DIT` hold `edit.read` only.
 
 ### Assigned-scope capabilities
 
@@ -111,6 +114,7 @@ It does **not** receive:
 - `casting.read` for the broad casting directory;
 - `scenes.read` for the planning-scene directory;
 - `shooting.read` for shots and takes;
+- `edit.read` for the cut list;
 - `tasks.read` or `schedules.read` for broad lists.
 
 The availability RPC adds a second ownership check: a `CREW_MEMBER` can update only the crew record linked to the caller's own production membership. RLS allows the caller's own record and limited crew rows needed to hydrate assigned task/call-sheet labels without exposing the full directory.
@@ -204,22 +208,22 @@ The current implementation is process-local and resets when the process restarts
 ## Database privileges
 
 - RLS is enabled on all public application tables.
-- Direct writes to production, membership, invitation, Phase 2 domain, Phase 3 shooting, audit, and event tables are revoked.
+- Direct writes to production, membership, invitation, Phase 2 domain, Phase 3 shooting, Phase 4 cut list, audit, and event tables are revoked.
 - Profile updates are column-restricted.
 - Public RPCs are executable only by `authenticated`.
 - `private` implementations use `security definer`, fixed `search_path = ''`, qualified object names, and repeat authorization checks.
-- The public Phase 2 and Phase 3 wrappers remain `security invoker` and intentionally expose no elevated table privileges themselves.
+- The public Phase 2, Phase 3, and Phase 4 wrappers remain `security invoker` and intentionally expose no elevated table privileges themselves.
 
 ## Current limitations
 
 1. **Invitation delivery:** no email provider is configured; delivery is manual.
 2. **Rate limiting:** process-local, not distributed.
-3. **Hosted security verification:** only the local Supabase environment has been verified.
-4. **Browser/native verification:** the Playwright suite covers sign-up, production creation, crew and task creation, and the shooting workflow against the local stack; casting upload, call sheets, invitations, and native-device behavior were not exercised.
+3. **Hosted security verification:** the local Supabase environment is fully verified; the hosted project was exercised over HTTP for the Phase 1-4 flows, but the hosted dashboard settings (leaked-password protection, advisor findings) are still open owner actions.
+4. **Browser/native verification:** the Playwright suite covers sign-up, production creation, crew and task creation, the shooting workflow, and the editorial cut list against the local stack; casting upload, call sheets, invitations, and native-device behavior were not exercised.
 5. **Account recovery/email templates:** Supabase defaults are used; product-specific templates are not implemented.
 6. **Security monitoring:** production alerting, WAF rules, and centralized log retention are deployment concerns not yet configured.
 7. **External media providers:** Cloudflare R2 and Google Drive are deferred. Only private Supabase Storage casting photos are implemented.
-8. **Phase 3 Realtime:** `shots` and `takes` are in the `supabase_realtime` publication, but no client subscribes yet, so realtime authorization behavior is not exercised by any application code.
+8. **Realtime:** `shots`, `takes`, and `edit_entries` are in the `supabase_realtime` publication, but no client subscribes yet, so realtime authorization behavior is not exercised by any application code.
 
 ## Verification
 
@@ -233,6 +237,6 @@ pnpm lint
 pnpm test
 ```
 
-The database suite independently tests RLS, SQL authorization, assigned scope, production isolation, storage policies, transactional Phase 2 operations, and Phase 3 shooting authorization (capability gates, approval idempotency, cross-production shot/take references, cleanup order). The API suite independently tests token authentication, service authorization, Phase 1 workflows, Phase 2 CRUD, private photo responses, call-sheet replacement/duplication, assigned-scope behavior, and Phase 3 shot/take CRUD, approval capability checks, and production isolation.
+The database suite independently tests RLS, SQL authorization, assigned scope, production isolation, storage policies, transactional Phase 2 operations, Phase 3 shooting authorization (capability gates, approval idempotency, cross-production shot/take references, cleanup order), and Phase 4 cut list authorization (capability gates, duplicate-shot conflicts, take/shot mismatch rejection, cleanup order). The API suite independently tests token authentication, service authorization, Phase 1 workflows, Phase 2 CRUD, private photo responses, call-sheet replacement/duplication, assigned-scope behavior, Phase 3 shot/take CRUD, approval capability checks, production isolation, and Phase 4 cut list CRUD, summary exports, capability checks, and production isolation.
 
-The local run does not constitute native-device verification. The hosted project was exercised over HTTP (hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes) with the verification records deleted afterwards, and the browser suite runs the real sign-up, production, crew, task, and shooting flows against the local stack.
+The local run does not constitute native-device verification. The hosted project was exercised over HTTP (hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, approval, and cut list routes) with the verification records deleted afterwards, and the browser suite runs the real sign-up, production, crew, task, shooting, and cut list flows against the local stack.

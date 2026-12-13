@@ -238,6 +238,37 @@ The body is `{ "takeId": "<uuid>" }`. The take must belong to the shot; otherwis
 
 Updates use the Phase 2 convention: the service merges the partial body with the existing record and sends a complete row to the update RPC, so omitted fields keep their current values while an explicit `null` clears a nullable column.
 
+## Phase 4 endpoints
+
+All Phase 4 routes are nested under a production ID. `productionId`, `shotId`, `takeId`, and `entryId` are UUIDs.
+
+### Cut list entries
+
+| Method   | Path                                               | Required authority | Purpose                   |
+| -------- | -------------------------------------------------- | ------------------ | ------------------------- |
+| `GET`    | `/productions/:productionId/edit-entries`          | `edit.read`        | List cut list entries     |
+| `POST`   | `/productions/:productionId/edit-entries`          | `edit.manage`      | Create a cut list entry   |
+| `GET`    | `/productions/:productionId/edit-entries/:entryId` | `edit.read`        | Read one cut list entry   |
+| `PATCH`  | `/productions/:productionId/edit-entries/:entryId` | `edit.manage`      | Update one cut list entry |
+| `DELETE` | `/productions/:productionId/edit-entries/:entryId` | `edit.manage`      | Delete one cut list entry |
+
+A cut list entry belongs to a shot of the production and requires `shotId`. Optional fields are `takeId`, `status` (`PENDING`, `SELECTED`, `REJECTED`, `ARCHIVED`), `notes`, `sortOrder`, `reel`, `transition`, and the `sourceIn`, `sourceOut`, `recordIn`, and `recordOut` timecodes (`HH:MM:SS:FF`). A production has at most one entry per shot, so a second entry for the same shot returns `409 CONFLICT`. When `takeId` is supplied, the take must belong to the referenced shot and production; otherwise the API returns `409 CONFLICT`.
+
+The response resolves `shotNumber`, `sceneNumber`, and `clipFilename` from the referenced records, so a cut list can be read without a second lookup.
+
+Cut list list filters are `shotId`, `status`, `search`, and `sort` (`sortOrder`, `status`, `createdAt`, `updatedAt`).
+
+### Cut list summaries
+
+| Method | Path                                                  | Required authority | Purpose                  |
+| ------ | ----------------------------------------------------- | ------------------ | ------------------------ |
+| `GET`  | `/productions/:productionId/edit-entries/summary.csv` | `edit.read`        | Download the CSV summary |
+| `GET`  | `/productions/:productionId/edit-entries/summary.edl` | `edit.read`        | Download the EDL summary |
+
+Both summaries are generated server-side from the stored cut order and cover every entry in the production, not only the current page. The CSV response is `text/csv` and carries the shot, scene, status, reel, transition, timecodes, clip filename, and notes columns. The EDL response is a CMX3600 (`FCM: NON-DROP FRAME`) edit decision list; when an entry has no record timecodes, the record timeline is derived from the source duration so it stays continuous. Both responses are sent with `Content-Disposition: attachment` and `Cache-Control: no-store`.
+
+Updates use the same complete-replacement convention as Phases 2 and 3: omitted fields keep their stored value and an explicit `null` clears a nullable column.
+
 ## Assigned-scope behavior
 
 Task/category and call-sheet read routes accept either the broad capability or the assigned-scope capability:
@@ -393,12 +424,15 @@ Sensitive operations use a process-local limiter keyed by authenticated user and
 | Record take              | 60 per user per minute  |
 | Update take              | 120 per user per minute |
 | Delete take              | 60 per user per minute  |
+| Create cut list entry    | 60 per user per minute  |
+| Update cut list entry    | 120 per user per minute |
+| Delete cut list entry    | 60 per user per minute  |
 
 A limited request returns `429 RATE_LIMITED` with `retryAfterSeconds` in `details`. The limiter is intentionally process-local; a multi-instance deployment requires a shared store.
 
 ## Isolation behavior
 
-A caller who is not a member of a production receives `404 NOT_FOUND` for that production or its resources. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`. Cross-production task/category/scene/crew/cast/shot/take references are rejected by the database transaction and surface as a safe conflict error.
+A caller who is not a member of a production receives `404 NOT_FOUND` for that production or its resources. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`. Cross-production task/category/scene/crew/cast/shot/take/cut-list references are rejected by the database transaction and surface as a safe conflict error.
 
 ## Shared client
 
@@ -418,7 +452,7 @@ The client:
 - applies a configurable timeout (default 15 seconds);
 - unwraps successful envelopes;
 - throws `SampadaApiError` with code, status, message, and optional details;
-- exposes Phase 1 methods plus `crew`, `taskCategories`, `tasks`, `casting`, `scenes`, `callSheets`, `shots`, and `takes` resource groups.
+- exposes Phase 1 methods plus `crew`, `taskCategories`, `tasks`, `casting`, `scenes`, `callSheets`, `shots`, `takes`, and `editEntries` resource groups. The `editEntries` group also exposes `summaryCsv` and `summaryEdl`, which return the raw summary text instead of the JSON envelope.
 
 Web and mobile both invoke these resource groups from their production-management screens.
 

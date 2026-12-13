@@ -58,7 +58,7 @@ pnpm db:stop
 pnpm db:reset
 ```
 
-`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, and the Phase 3 shooting workflow), and applies `supabase/seed.sql`.
+`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, the Phase 3 shooting workflow, and the Phase 4 editorial cut list), and applies `supabase/seed.sql`.
 
 Check status, logs, schema health, and migration drift:
 
@@ -99,8 +99,9 @@ The repository currently contains:
 - Phase 1 mobile workflows for sign-in, session persistence, and production selection;
 - the complete Phase 2 `/api/v1` production-management backend;
 - the complete Phase 3 `/api/v1` shooting-workflow backend (shots, takes, approval);
-- Phase 2 and Phase 3 methods in the shared `@sampada/api-client`;
-- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, and shooting.
+- the complete Phase 4 `/api/v1` editorial cut-list backend (entries, CSV and EDL summaries);
+- Phase 2, Phase 3, and Phase 4 methods in the shared `@sampada/api-client`;
+- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, shooting, and the editorial cut list.
 
 The screens use the same client methods as other API consumers. Browser E2E is covered locally by the Playwright suite; physical-device verification remains outstanding.
 
@@ -137,9 +138,10 @@ Current unit coverage includes:
 - request body/pagination/UUID validation;
 - API rate limiting;
 - production-management service partial-update and broad-or-assigned capability behavior;
-- production-management repository lookup, null mapping, and duplicate-override behavior.
+- production-management repository lookup, null mapping, and duplicate-override behavior;
+- cut list payload building, timecode/reel/transition validation, and CSV/CMX3600 EDL summary generation.
 
-The Phase 2/Phase 3 production-management module has 13 focused unit tests across its service and repository files, covering partial-update merging, capability gating, and RPC argument construction.
+The Phase 2/Phase 3/Phase 4 production-management module has focused unit tests across its service, repository, payload, and summary files, covering partial-update merging, capability gating, RPC argument construction, and summary formatting.
 
 ### Database tests
 
@@ -154,6 +156,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - Phase 1 profile, membership, invitation, capability, isolation, and history behavior;
 - Phase 2 schema/default categories and constraints;
 - Phase 3 `shots`/`takes` schema, enums, capability gates, approval idempotency, and cleanup order;
+- Phase 4 `edit_entries` schema, enum, capability gates, duplicate/take-mismatch conflicts, and cleanup order;
 - `security invoker` public wrappers and `security definer` private implementations;
 - direct-write denial;
 - crew self-scope and availability ownership;
@@ -162,7 +165,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - planning-scene ownership and cross-production reference rejection;
 - nested call-sheet replacement, duplication, conflicts, and transactional audit/event writes.
 
-The current local run covers three SQL files with 169 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
+The current local run covers four SQL files with 199 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
 
 ### API integration tests
 
@@ -213,7 +216,8 @@ The suite covers:
 
 - sign-up and production workspace creation (Phase 1);
 - crew member and task creation (Phase 2);
-- shot creation, take recording, approval, and status filtering (Phase 3).
+- shot creation, take recording, approval, and status filtering (Phase 3);
+- cut list entry creation, editorial status updates, status filtering, and deletion (Phase 4).
 
 ### Phase 2
 
@@ -235,7 +239,15 @@ The suite covers:
 - successful approval, final-take marking, and idempotent re-approval;
 - take and shot deletion with missing-record reporting.
 
-The suite contains 15 focused tests across the Phase 1, Phase 2, and Phase 3 files.
+### Phase 4
+
+- authentication and production isolation for cut list entries;
+- entry CRUD, complete-replacement updates, and invalid-payload rejection;
+- duplicate entry for the same shot rejected as a conflict;
+- take from another shot rejected as a conflict;
+- status filtering and CSV/EDL summary downloads.
+
+The suite contains 23 focused tests across the Phase 1, Phase 2, Phase 3, and Phase 4 files.
 
 The suite cleans up created productions. Local Auth users created by the test remain in the local Auth schema; `db:reset` removes them.
 
@@ -314,6 +326,11 @@ api.callSheets.duplicate(productionId, callSheetId, {
 api.shots.list(productionId, { shootingStatus: "ONGOING" });
 api.shots.approve(productionId, shotId, { takeId });
 api.takes.list(productionId, { shotId });
+api.editEntries.list(productionId, { status: "SELECTED" });
+api.editEntries.create(productionId, { shotId, status: "SELECTED" });
+api.editEntries.update(productionId, entryId, { status: "REJECTED" });
+api.editEntries.summaryCsv(productionId);
+api.editEntries.summaryEdl(productionId);
 ```
 
 For call-sheet updates, an omitted `scenes`, `crew`, or `cast` array retains the existing list. A supplied array replaces that complete child list.
@@ -329,7 +346,7 @@ pnpm --filter @sampada/mobile build
 
 The mobile app uses the same API base URL and Supabase publishable key as web. Its persisted Supabase session is stored in Expo SecureStore, not AsyncStorage.
 
-The mobile app exposes Phase 2 and Phase 3 production-management resource screens (including the **Shooting** resource) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
+The mobile app exposes Phase 2, Phase 3, and Phase 4 production-management resource screens (including the **Shooting** and **Edit** resources) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
 
 ## Troubleshooting
 

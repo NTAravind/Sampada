@@ -20,6 +20,7 @@ import {
   CallSheetsView,
   CastingView,
   CrewView,
+  EditView,
   ScenesView,
   ShotsView,
   TasksView,
@@ -129,6 +130,7 @@ function ProductionResourcePanel({
     casting: ["casting.read"],
     scenes: ["scenes.read"],
     shots: ["shooting.read"],
+    edit: ["edit.read"],
     "call-sheets": ["schedules.read", "schedules.assigned.read"],
   };
 
@@ -159,6 +161,9 @@ function ProductionResourcePanel({
   }
   if (resource === "shots") {
     return <ShotsView productionId={productionId} role={role} />;
+  }
+  if (resource === "edit") {
+    return <EditView productionId={productionId} role={role} />;
   }
   return <CallSheetsView productionId={productionId} role={role} />;
 }

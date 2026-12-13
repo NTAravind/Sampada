@@ -9,6 +9,9 @@ import type {
   CrewDepartment,
   CrewMemberCreateRequest,
   CrewMemberUpdateRequest,
+  EditEntryCreateRequest,
+  EditEntryStatus,
+  EditEntryUpdateRequest,
   ProductionMethod,
   SceneCreateRequest,
   SceneUpdateRequest,
@@ -294,6 +297,30 @@ export function callSheetUpdatePayload(
   values: Record<string, string>,
 ): CallSheetUpdateRequest {
   return callSheetCreatePayload(values);
+}
+
+export function editEntryCreatePayload(
+  values: Record<string, string>,
+): EditEntryCreateRequest {
+  return {
+    shotId: values.shotId?.trim() ?? "",
+    takeId: values.takeId?.trim() || null,
+    status: (values.status || "PENDING") as EditEntryStatus,
+    notes: values.notes?.trim() || null,
+    sortOrder: values.sortOrder?.trim() ? Number(values.sortOrder) : 0,
+    reel: values.reel?.trim() || null,
+    transition: values.transition?.trim() || null,
+    sourceIn: values.sourceIn?.trim() || null,
+    sourceOut: values.sourceOut?.trim() || null,
+    recordIn: values.recordIn?.trim() || null,
+    recordOut: values.recordOut?.trim() || null,
+  };
+}
+
+export function editEntryUpdatePayload(
+  values: Record<string, string>,
+): EditEntryUpdateRequest {
+  return editEntryCreatePayload(values);
 }
 
 const styles = StyleSheet.create({

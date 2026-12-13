@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { colors, spacing, typography } from "@/theme";
 
 export type ProductionResource =
-  "crew" | "tasks" | "casting" | "scenes" | "shots" | "call-sheets";
+  "crew" | "tasks" | "casting" | "scenes" | "shots" | "edit" | "call-sheets";
 
 interface ResourceItem {
   key: ProductionResource;
@@ -43,6 +43,12 @@ const resourceItems: ResourceItem[] = [
     label: "Shooting",
     description: "Shots, takes, and approvals",
     capabilities: ["shooting.read"],
+  },
+  {
+    key: "edit",
+    label: "Edit",
+    description: "Cut list, statuses, and timecodes",
+    capabilities: ["edit.read"],
   },
   {
     key: "call-sheets",

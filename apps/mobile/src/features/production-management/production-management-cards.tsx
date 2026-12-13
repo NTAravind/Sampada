@@ -2,6 +2,7 @@ import type {
   CallSheetDto,
   CastingActorDto,
   CrewMemberDto,
+  EditEntryDto,
   SceneDto,
   ShotDto,
   TakeDto,
@@ -304,6 +305,59 @@ export function CallSheetCard({
           {onDuplicate ? (
             <CardAction label="Duplicate" onPress={onDuplicate} />
           ) : null}
+          {onDelete ? <CardAction label="Delete" onPress={onDelete} /> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const editEntryStatusLabels: Record<string, string> = {
+  PENDING: "Pending",
+  SELECTED: "Selected",
+  REJECTED: "Rejected",
+  ARCHIVED: "Archived",
+};
+
+export function EditEntryCard({
+  entry,
+  onEdit,
+  onDelete,
+}: {
+  entry: EditEntryDto;
+  onEdit?: (() => void) | undefined;
+  onDelete?: (() => void) | undefined;
+}) {
+  return (
+    <View style={styles.card}>
+      <View style={styles.headingRow}>
+        <View style={styles.headingCopy}>
+          <Text style={styles.title}>
+            {entry.shotNumber ? `Shot ${entry.shotNumber}` : "Cut list entry"}
+          </Text>
+          <Text style={styles.subtitle}>#{entry.sortOrder}</Text>
+        </View>
+        <Text style={styles.badge}>
+          {editEntryStatusLabels[entry.status] ?? entry.status}
+        </Text>
+      </View>
+      <Text style={styles.detail}>
+        {entry.sceneNumber ? `Scene ${entry.sceneNumber}` : "Scene unknown"}
+        {entry.clipFilename ? ` · ${entry.clipFilename}` : ""}
+      </Text>
+      <Text style={styles.detail}>
+        {entry.reel ? `Reel ${entry.reel}` : "No reel"}
+        {entry.transition ? ` · ${entry.transition}` : ""}
+      </Text>
+      <Text style={styles.detail}>
+        {entry.sourceIn && entry.sourceOut
+          ? `Source ${entry.sourceIn} – ${entry.sourceOut}`
+          : "No source timecode"}
+      </Text>
+      {entry.notes ? <Text style={styles.detail}>{entry.notes}</Text> : null}
+      {onEdit || onDelete ? (
+        <View style={styles.actions}>
+          {onEdit ? <CardAction label="Edit" onPress={onEdit} /> : null}
           {onDelete ? <CardAction label="Delete" onPress={onDelete} /> : null}
         </View>
       ) : null}

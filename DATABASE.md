@@ -2,7 +2,7 @@
 
 SAMPADA uses Supabase PostgreSQL. Schema changes are managed through ordered SQL migrations in `supabase/migrations`.
 
-The local schema contains the Phase 1 foundation, the Phase 2 production-management domain, and the Phase 3 shooting workflow. Phase 2 adds 11 tables and seven enums; Phase 3 adds two tables and two enums.
+The local schema contains the Phase 1 foundation, the Phase 2 production-management domain, the Phase 3 shooting workflow, and the Phase 4 editorial cut list. Phase 2 adds 11 tables and seven enums; Phase 3 adds two tables and two enums; Phase 4 adds one table and one enum.
 
 ## Phase 1 tables
 
@@ -287,6 +287,28 @@ Links casting actors to call sheets.
 
 Both tables carry `production_id` directly, so shooting rows are production-scoped without joining through `scenes`.
 
+## Phase 4 tables
+
+### `edit_entries`
+
+| Column                     | Notes                                      |
+| -------------------------- | ------------------------------------------ |
+| `id`                       | UUID primary key                           |
+| `production_id`            | References `productions`, cascade delete   |
+| `shot_id`                  | References `shots`, cascade delete         |
+| `take_id`                  | References `takes`, delete set null        |
+| `status`                   | `edit_entry_status`, default `PENDING`     |
+| `notes`                    | Nullable, maximum 5,000 characters         |
+| `sort_order`               | Integer, default `0`                       |
+| `reel`                     | Nullable, 1-8 characters                   |
+| `transition`               | Nullable, 1-20 characters                  |
+| `source_in`, `source_out`  | Nullable `HH:MM:SS:FF` timecodes           |
+| `record_in`, `record_out`  | Nullable `HH:MM:SS:FF` timecodes           |
+| `created_by`               | References `auth.users`, delete restricted |
+| `created_at`, `updated_at` | Timestamps                                 |
+
+`(production_id, shot_id)` is unique, so a production has at most one cut list entry per shot; `(id, production_id)` is unique for the composite foreign keys. Indexes cover `(production_id, status)`, `(production_id, sort_order)`, and `shot_id`. The timecode columns are constrained with a regular expression, and the take reference is validated inside the create/update RPCs so a take from another shot or production is rejected.
+
 ## Enums
 
 ### Phase 1
@@ -330,6 +352,10 @@ Both tables carry `production_id` directly, so shooting rows are production-scop
 
 `production_method`: `PRACTICAL`, `HYBRID`, `FULL_VFX`
 
+### Phase 4
+
+`edit_entry_status`: `PENDING`, `SELECTED`, `REJECTED`, `ARCHIVED`
+
 ## Relationships and retention
 
 ```text
@@ -344,6 +370,7 @@ productions 1---* casting_actors
 productions 1---* scenes
 scenes 1---* shots
 shots 1---* takes
+shots 1---* edit_entries *---1 takes
 productions 1---* call_sheets
 call_sheets 1---* call_sheet_scenes *---1 scenes
 call_sheets 1---* call_sheet_crew *---1 crew_members
@@ -355,12 +382,12 @@ productions 1---* production_events (null on production deletion)
 - Auth/profile deletion cascades only for the profile.
 - Membership, invitation, domain creator, and selected participant references restrict destructive user deletion.
 - Production deletion cascades memberships, invitations, and Phase 2 operational rows.
-- A trigger removes operational rows in dependency order before a production is deleted: takes, then shots, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`).
+- A trigger removes operational rows in dependency order before a production is deleted: edit entries, then takes, then shots, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`).
 - Audit and event history is retained.
 
 ## RLS
 
-RLS is enabled on every public application table, including all 11 Phase 2 tables and both Phase 3 tables.
+RLS is enabled on every public application table, including all 11 Phase 2 tables, both Phase 3 tables, and the Phase 4 cut list table.
 
 ### Phase 1
 
@@ -383,7 +410,9 @@ RLS is enabled on every public application table, including all 11 Phase 2 table
 
 - **Shots and takes:** readable with `shooting.read`; `CREW_MEMBER` does not receive the shooting directory. All mutations go through RPCs.
 
-All authenticated clients receive `SELECT` only on Phase 2 and Phase 3 tables. Direct insert/update/delete privileges are revoked.
+- **Edit entries:** readable with `edit.read`; every mutation goes through the Phase 4 RPCs.
+
+All authenticated clients receive `SELECT` only on Phase 2, Phase 3, and Phase 4 tables. Direct insert/update/delete privileges are revoked.
 
 ## Privileges and transactional RPCs
 
@@ -404,6 +433,10 @@ Phase 3 public wrappers:
 
 - shots: `create_shot`, `update_shot`, `delete_shot`, `approve_shot`;
 - takes: `create_take`, `update_take`, `delete_take`.
+
+Phase 4 public wrappers:
+
+- edit entries: `create_edit_entry`, `update_edit_entry`, `delete_edit_entry`.
 
 `approve_shot` derives the approver from `auth.uid()` (no caller-supplied user ID), requires `shots.approve`, requires the take to belong to the shot, marks the take final, sets `shooting_status` to `FINAL_OK`, and writes `shot.approved` audit/event rows. It is idempotent when the shot is already `FINAL_OK` with that final take. `create_take` accepts an optional `take_is_final` argument.
 
@@ -431,6 +464,10 @@ Phase 3 mutations write both rows through the same private audit writer:
 - `shot.created`, `shot.updated`, `shot.deleted`, `shot.approved`;
 - `take.created`, `take.updated`, `take.deleted`.
 
+Phase 4 mutations write both rows through the same private audit writer:
+
+- `edit_entry.created`, `edit_entry.updated`, `edit_entry.deleted`.
+
 ## Storage
 
 The Phase 2 migration creates the private `casting-photos` Supabase Storage bucket:
@@ -446,7 +483,7 @@ Cloudflare R2 and Google Drive are not configured or implemented.
 
 ## Capability mapping
 
-`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Assigned-scope task and schedule capabilities are intentionally separate from broad reads. Phase 3 shooting capabilities are `shooting.read`, `shooting.manage`, and `shots.approve`; the role matrix is documented in `ARCHITECTURE.md` and `SECURITY.md`.
+`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Assigned-scope task and schedule capabilities are intentionally separate from broad reads. Phase 3 shooting capabilities are `shooting.read`, `shooting.manage`, and `shots.approve`; Phase 4 cut list capabilities are `edit.read` and `edit.manage`. The role matrix is documented in `ARCHITECTURE.md` and `SECURITY.md`.
 
 ## Migrations
 
@@ -472,6 +509,10 @@ Migration files:
 11. `20261212092500_phase3_update_delete_rpcs.sql`
 12. `20261213093000_phase3_hosted_catchup.sql`
 13. `20261213100000_phase3_private_grants.sql`
+14. `20261213110000_phase4_edit_workflow.sql`
+15. `20261213110500_phase4_edit_rpcs.sql`
+16. `20261213111000_phase4_grants.sql`
+17. `20261213120000_phase4_hosted_catchup.sql`
 
 The third migration supersedes earlier public function implementations with the final private/public transactional split. The fourth consolidates equivalent audit/event read policies without changing access semantics. The fifth adds Phase 2 tables, enums, indexes, constraints, capability/scope helpers, RPCs, RLS, audit/event writes, and the private casting-photo bucket.
 
@@ -480,6 +521,10 @@ Migrations 6-11 add the Phase 3 shooting workflow: tables/enums/indexes and the 
 The twelfth migration is an idempotent catch-up for the hosted project, which was provisioned before several Phase 3 edits landed. It replays the approval idempotency guard, the consolidated production cleanup (removing the superseded `productions_cleanup_phase3` trigger), the update/delete RPCs, the new `create_take` signature, and the `authenticated` execute grants on the private implementations. Every statement is `create or replace`, `drop ... if exists`, or `revoke`/`grant`, so it is safe on an up-to-date database and on a fresh `pnpm db:reset` alike. It has been applied to the hosted project over the Postgres connection; because the hosted database has no Supabase CLI migration ledger, the hosted schema is patched by running this file rather than by `supabase db push`.
 
 The thirteenth migration restores `EXECUTE` on the five private shooting RPCs for `authenticated`. The update/delete migration revoked the default `PUBLIC` grant without re-granting it, and the public wrappers are `security invoker`, so every update/delete/new-`create_take` call failed with `permission denied for function` until this grant was added. Grants are idempotent.
+
+Migrations 14-16 add the Phase 4 editorial cut list: the `edit_entries` table with its enum, indexes, constraints, extended production cleanup, and capability matrix; the create/update/delete RPCs; and the grants, RLS policy, and Realtime publication membership.
+
+The seventeenth migration is an idempotent catch-up for the hosted project. It replays the complete Phase 4 schema, RPCs, grants, and capability matrix in one file. Every statement is `create or replace`, `create ... if not exists`, `drop ... if exists`, `revoke`/`grant`, or a guarded `do` block, so it is safe on an up-to-date database and on a fresh `pnpm db:reset` alike. It has been applied to the hosted project over the Postgres connection after a `pg_dump` schema-and-data backup.
 
 Migrations are append-only after they have been applied to a shared environment.
 
@@ -514,12 +559,22 @@ pnpm db:test
 - production cleanup deletes takes, then shots, then scenes;
 - `shots` and `takes` are members of the `supabase_realtime` publication.
 
-The local `pnpm db:test` run covers all three files with 169 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3 file runs with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
+`supabase/tests/phase4_edit_workflow.test.sql` uses pgTAP and verifies:
+
+- the `edit_entries` schema, the `edit_entry_status` enum, uniqueness, and check constraints;
+- public wrappers are `security invoker`, private implementations are `security definer`, and both use a fixed empty `search_path`;
+- direct authenticated writes are denied while `SELECT` is granted;
+- capability gates for `edit.read` and `edit.manage` across owner/director/editor/DIT roles;
+- entry CRUD, duplicate-shot conflicts, take/shot mismatch rejection, and complete-replacement updates;
+- production cleanup deletes edit entries before takes and shots;
+- `edit_entries` is a member of the `supabase_realtime` publication.
+
+The local `pnpm db:test` run covers all four files with 199 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3 and Phase 4 files run with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
 
 ## Current limitations
 
-- The local database is fully migrated and tested. The hosted project received `20261213093000_phase3_hosted_catchup.sql` and `20261213100000_phase3_private_grants.sql` over the Postgres connection after a `pg_dump` schema-and-data backup, and its Phase 3 contract was verified in place (RPC signatures, security attributes, execute grants, approval idempotency, cleanup consolidation, and a rolled-back CRUD/authorization round trip). The hosted path was then exercised over HTTP — hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes — and every verification record was deleted afterwards, so hosted operational row counts are unchanged. The append-only audit trail keeps the verification rows by design, with `production_id` set to `NULL` for the deleted verification productions. The hosted database is not managed by the Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL and recorded here.
-- `shots` and `takes` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet.
+- The local database is fully migrated and tested. The hosted project received `20261213093000_phase3_hosted_catchup.sql` and `20261213100000_phase3_private_grants.sql` over the Postgres connection after a `pg_dump` schema-and-data backup, and its Phase 3 contract was verified in place (RPC signatures, security attributes, execute grants, approval idempotency, cleanup consolidation, and a rolled-back CRUD/authorization round trip). The hosted path was then exercised over HTTP — hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes — and every verification record was deleted afterwards, so hosted operational row counts are unchanged. The append-only audit trail keeps the verification rows by design, with `production_id` set to `NULL` for the deleted verification productions. Phase 4 was applied the same way: `20261213120000_phase4_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` backup, the Phase 4 contract was verified in place (enum, table, RLS policy, Realtime membership, RPC wrappers, execute grants, capability matrix, and cleanup order), and the hosted HTTP path was exercised for cut list creation, duplicate rejection, listing, filtering, update, CSV/EDL summaries, and deletion before the verification records were removed. The hosted database is not managed by the Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL and recorded here.
+- `shots`, `takes`, and `edit_entries` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet.
 - Clip filenames are recorded metadata only; no media files are uploaded or stored.
 - Casting photos use local Supabase Storage only; R2 and Google Drive remain deferred.
 - The database role/capability matrix and TypeScript map must be updated together.

@@ -24,13 +24,25 @@ export function mapDatabaseError(
   options: {
     fallbackMessage: string;
     conflictMessage?: string;
+    foreignKeyMessage?: string;
   },
 ): ApiError {
   if (error instanceof DatabaseError) {
-    if (error.code === "23505" || error.code === "23503") {
+    if (error.code === "23505") {
       return new ApiError({
         code: "CONFLICT",
         message: options.conflictMessage ?? "The resource already exists.",
+        status: 409,
+      });
+    }
+
+    if (error.code === "23503") {
+      return new ApiError({
+        code: "CONFLICT",
+        message:
+          options.foreignKeyMessage ??
+          options.conflictMessage ??
+          "The resource already exists.",
         status: 409,
       });
     }
