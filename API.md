@@ -1,6 +1,6 @@
 # API
 
-The Phase 1 through Phase 5 API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
+The Phase 1 through Phase 5B API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
 
 Base path:
 
@@ -269,9 +269,9 @@ Both summaries are generated server-side from the stored cut order and cover eve
 
 Updates use the same complete-replacement convention as Phases 2 and 3: omitted fields keep their stored value and an explicit `null` clears a nullable column.
 
-## Phase 5 endpoints
+## Phase 5A endpoints
 
-All Phase 5 routes are nested under a production ID. `productionId`, `shotId`, `departmentId`, and `expenseId` are UUIDs.
+All Phase 5A routes are nested under a production ID. `productionId`, `shotId`, `departmentId`, and `expenseId` are UUIDs.
 
 ### Production budget and VFX sandbox
 
@@ -357,6 +357,48 @@ A caller sees the claims of a production when they hold `expenses.review`, or wh
 The receipt route accepts `multipart/form-data` with a single `file` field. The file must be a JPEG, PNG, WebP image, or a PDF document, and must not exceed 5 MB; anything else returns `400 VALIDATION_ERROR`. Receipts are stored in the private `expense-receipts` bucket under `{productionId}/{expenseId}/{uuid}.{ext}`. The API never returns a public URL: the response carries a signed URL with a 300-second lifetime, which is regenerated on every read.
 
 A receipt can only be attached while the claim is `PENDING`, and only by the claimant. Replacing a receipt deletes the previous object from the bucket, and deleting a claim deletes its receipt object.
+
+## Phase 5B endpoints
+
+### Moodboards
+
+All Phase 5B routes are nested under a production ID. `productionId`, `moodboardId`, and `cardId` are UUIDs.
+
+| Method   | Path                                                                     | Required authority  | Purpose                         |
+| -------- | ------------------------------------------------------------------------ | ------------------- | ------------------------------- |
+| `GET`    | `/productions/:productionId/moodboards`                                  | `moodboards.read`   | List the boards of a production |
+| `POST`   | `/productions/:productionId/moodboards`                                  | `moodboards.manage` | Create a board                  |
+| `GET`    | `/productions/:productionId/moodboards/:moodboardId`                     | `moodboards.read`   | Read one board with its cards   |
+| `PATCH`  | `/productions/:productionId/moodboards/:moodboardId`                     | `moodboards.manage` | Update one board                |
+| `DELETE` | `/productions/:productionId/moodboards/:moodboardId`                     | `moodboards.manage` | Delete one board                |
+| `GET`    | `/productions/:productionId/moodboards/:moodboardId/cards`               | `moodboards.read`   | List the cards of a board       |
+| `POST`   | `/productions/:productionId/moodboards/:moodboardId/cards`               | `moodboards.manage` | Create a card                   |
+| `PATCH`  | `/productions/:productionId/moodboards/:moodboardId/cards/:cardId`       | `moodboards.manage` | Edit one card                   |
+| `DELETE` | `/productions/:productionId/moodboards/:moodboardId/cards/:cardId`       | `moodboards.manage` | Delete one card                 |
+| `POST`   | `/productions/:productionId/moodboards/:moodboardId/cards/:cardId/move`  | `moodboards.manage` | Move one card                   |
+| `POST`   | `/productions/:productionId/moodboards/:moodboardId/cards/:cardId/image` | `moodboards.manage` | Attach a private image          |
+
+A board requires a `title` of 2-120 characters and accepts an optional `description` of up to 2000 characters. A board update is a complete-replacement payload: omitted fields keep their stored value and an explicit `null` clears the description.
+
+A card requires a `cardType` of `IMAGE`, `TEXT`, or `COLOUR_SWATCH`. A `TEXT` card requires a non-empty `content` (up to 5000 characters); a `COLOUR_SWATCH` card requires a `colourValue` matching `^#[0-9A-Fa-f]{6}$`; an `IMAGE` card may be created empty and receive its image afterwards. `positionX`, `positionY`, `width`, `height`, and `zIndex` are optional and default to `0`, `0`, `240`, `180`, and `0`.
+
+#### Canvas positions and the grid
+
+A position is stored in **canvas units**, not pixels, so the same layout renders correctly at every zoom level. The client renders a card at `position * zoom`, and the server snaps a position to the shared eight-unit grid (`MOODBOARD_GRID_SIZE` in `@sampada/types`, mirrored by `private.snap_to_moodboard_grid`), so the persisted layout is canonical no matter which client moved the card. A position outside `-100000..100000` is rejected with `400 VALIDATION_ERROR`.
+
+#### Optimistic concurrency
+
+Every card carries a `version` that starts at `1` and increments on every update, move, and image attachment. A move or an edit may carry `expectedVersion`; a stale value is rejected with `409 CONFLICT` and the message "The moodboard card was changed by someone else. Reload the board and try again." The database raises `object_not_in_prerequisite_state` (`55000`) for the rejection, which the API maps to a conflict.
+
+The `move` route writes only the position, the layer, and the version, so a drag never rewrites the content of a card. It still writes a `moodboard_card.updated` audit row.
+
+A card edit is a complete-replacement payload: an omitted `content` or `colourValue` keeps the stored value, and an explicit `null` clears it. Clearing the text of a `TEXT` card is rejected with `400 VALIDATION_ERROR`.
+
+#### Moodboard images
+
+The image route accepts `multipart/form-data` with a single `file` field. The file must be a JPEG, PNG, or WebP image and must not exceed 5 MB; anything else returns `400 VALIDATION_ERROR`. Images are stored in the private `moodboard-images` bucket under `{productionId}/{moodboardId}/{cardId}/{uuid}.{ext}`. The API never returns a public URL: the response carries a signed URL with a 300-second lifetime, which is regenerated on every read.
+
+An image can only be attached to an `IMAGE` card. Replacing an image deletes the previous object from the bucket, and deleting a card or a board deletes the image objects of its cards.
 
 ## Assigned-scope behavior
 
@@ -516,12 +558,20 @@ Sensitive operations use a process-local limiter keyed by authenticated user and
 | Create cut list entry    | 60 per user per minute  |
 | Update cut list entry    | 120 per user per minute |
 | Delete cut list entry    | 60 per user per minute  |
+| Create moodboard         | 60 per user per minute  |
+| Update moodboard         | 120 per user per minute |
+| Delete moodboard         | 60 per user per minute  |
+| Create moodboard card    | 240 per user per minute |
+| Update moodboard card    | 240 per user per minute |
+| Delete moodboard card    | 240 per user per minute |
+| Move moodboard card      | 600 per user per minute |
+| Upload moodboard image   | 30 per user per minute  |
 
 A limited request returns `429 RATE_LIMITED` with `retryAfterSeconds` in `details`. The limiter is intentionally process-local; a multi-instance deployment requires a shared store.
 
 ## Isolation behavior
 
-A caller who is not a member of a production receives `404 NOT_FOUND` for that production or its resources. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`. Cross-production task/category/scene/crew/cast/shot/take/cut-list references are rejected by the database transaction and surface as a safe conflict error.
+A caller who is not a member of a production receives `404 NOT_FOUND` for that production or its resources. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`. Cross-production task/category/scene/crew/cast/shot/take/cut-list/moodboard references are rejected by the database transaction and surface as a safe conflict error.
 
 ## Shared client
 
@@ -541,7 +591,7 @@ The client:
 - applies a configurable timeout (default 15 seconds);
 - unwraps successful envelopes;
 - throws `SampadaApiError` with code, status, message, and optional details;
-- exposes Phase 1 methods plus `crew`, `taskCategories`, `tasks`, `casting`, `scenes`, `callSheets`, `shots`, `takes`, and `editEntries` resource groups. The `editEntries` group also exposes `summaryCsv` and `summaryEdl`, which return the raw summary text instead of the JSON envelope.
+- exposes Phase 1 methods plus `crew`, `taskCategories`, `tasks`, `casting`, `scenes`, `callSheets`, `shots`, `takes`, `editEntries`, `budget`, `departments`, `expenses`, and `moodboards` resource groups. The `editEntries` group also exposes `summaryCsv` and `summaryEdl`, which return the raw summary text instead of the JSON envelope. The `moodboards` group also exposes `uploadCardImage`, which posts `multipart/form-data`.
 
 Web and mobile both invoke these resource groups from their production-management screens.
 

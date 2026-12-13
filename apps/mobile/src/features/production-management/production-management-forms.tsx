@@ -18,6 +18,10 @@ import type {
   ExpenseClaimCreateRequest,
   ExpenseClaimUpdateRequest,
   ExpensePaymentMode,
+  MoodboardCardCreateRequest,
+  MoodboardCardType,
+  MoodboardCardUpdateRequest,
+  MoodboardCreateRequest,
   ProductionMethod,
   SceneCreateRequest,
   SceneUpdateRequest,
@@ -395,6 +399,60 @@ export function shotVfxEstimatePayload(
   return {
     estimatedVfxCost:
       raw === undefined || raw.length === 0 ? null : Number(raw),
+  };
+}
+
+export function moodboardCreatePayload(
+  values: Record<string, string>,
+): MoodboardCreateRequest {
+  const description = (values.description ?? "").trim();
+  return {
+    title: (values.title ?? "").trim(),
+    description: description.length > 0 ? description : null,
+  };
+}
+
+export function moodboardCardCreatePayload(
+  values: Record<string, string>,
+): MoodboardCardCreateRequest {
+  const cardType = (values.cardType ?? "TEXT") as MoodboardCardType;
+  const content = (values.content ?? "").trim();
+  const colourValue = (values.colourValue ?? "").trim();
+
+  if (cardType === "TEXT" && content.length === 0) {
+    throw new Error("A text card requires text.");
+  }
+  if (cardType === "COLOUR_SWATCH" && colourValue.length === 0) {
+    throw new Error("A colour swatch card requires a colour.");
+  }
+  if (cardType === "COLOUR_SWATCH" && !/^#[0-9A-Fa-f]{6}$/.test(colourValue)) {
+    throw new Error(
+      "The colour must be a six-digit hex value, for example #191919.",
+    );
+  }
+
+  return {
+    cardType,
+    ...(cardType === "TEXT" ? { content } : {}),
+    ...(cardType === "COLOUR_SWATCH" ? { colourValue } : {}),
+  };
+}
+
+export function moodboardCardUpdatePayload(
+  values: Record<string, string>,
+): MoodboardCardUpdateRequest {
+  const content = (values.content ?? "").trim();
+  const colourValue = (values.colourValue ?? "").trim();
+
+  if (colourValue.length > 0 && !/^#[0-9A-Fa-f]{6}$/.test(colourValue)) {
+    throw new Error(
+      "The colour must be a six-digit hex value, for example #191919.",
+    );
+  }
+
+  return {
+    content: content.length > 0 ? content : null,
+    colourValue: colourValue.length > 0 ? colourValue : null,
   };
 }
 

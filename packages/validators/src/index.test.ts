@@ -6,6 +6,11 @@ import {
   crewMemberCreateSchema,
   crewMemberUpdateSchema,
   invitationCreateSchema,
+  moodboardCardCreateSchema,
+  moodboardCardMoveSchema,
+  moodboardCardUpdateSchema,
+  moodboardCreateSchema,
+  moodboardUpdateSchema,
   paginationSchema,
   productionCreateSchema,
   productionUpdateSchema,
@@ -274,6 +279,119 @@ describe("Phase 2 validators", () => {
           { crewMemberId, callTime: "06:30:00" },
           { crewMemberId, callTime: "07:00:00" },
         ],
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("Phase 5B validators", () => {
+  it("trims a moodboard title and accepts a valid create payload", () => {
+    const result = moodboardCreateSchema.parse({
+      title: "  Night palette  ",
+      description: "  The blue hour.  ",
+    });
+
+    expect(result.title).toBe("Night palette");
+    expect(result.description).toBe("The blue hour.");
+  });
+
+  it("rejects a moodboard title that is too short", () => {
+    expect(moodboardCreateSchema.safeParse({ title: "N" }).success).toBe(false);
+  });
+
+  it("requires at least one moodboard update field", () => {
+    expect(moodboardUpdateSchema.safeParse({}).success).toBe(false);
+    expect(
+      moodboardUpdateSchema.safeParse({ title: "Night palette" }).success,
+    ).toBe(true);
+  });
+
+  it("requires text on a text card", () => {
+    expect(
+      moodboardCardCreateSchema.safeParse({
+        cardType: "TEXT",
+        content: "  ",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      moodboardCardCreateSchema.safeParse({
+        cardType: "TEXT",
+        content: "Dawn over the ghat",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("requires a colour on a colour swatch card", () => {
+    expect(
+      moodboardCardCreateSchema.safeParse({ cardType: "COLOUR_SWATCH" })
+        .success,
+    ).toBe(false);
+
+    expect(
+      moodboardCardCreateSchema.safeParse({
+        cardType: "COLOUR_SWATCH",
+        colourValue: "#191919",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a malformed colour", () => {
+    expect(
+      moodboardCardCreateSchema.safeParse({
+        cardType: "COLOUR_SWATCH",
+        colourValue: "191919",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a card position outside the board", () => {
+    expect(
+      moodboardCardCreateSchema.safeParse({
+        cardType: "TEXT",
+        content: "Far away",
+        positionX: 200000,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a non-positive card size", () => {
+    expect(
+      moodboardCardCreateSchema.safeParse({
+        cardType: "TEXT",
+        content: "No size",
+        width: 0,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires at least one moodboard card update field", () => {
+    expect(moodboardCardUpdateSchema.safeParse({}).success).toBe(false);
+    expect(
+      moodboardCardUpdateSchema.safeParse({ positionX: 120 }).success,
+    ).toBe(true);
+  });
+
+  it("requires both coordinates for a card move", () => {
+    expect(moodboardCardMoveSchema.safeParse({ positionX: 120 }).success).toBe(
+      false,
+    );
+
+    expect(
+      moodboardCardMoveSchema.safeParse({
+        positionX: 120,
+        positionY: 240,
+        expectedVersion: 3,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a stale expected version", () => {
+    expect(
+      moodboardCardMoveSchema.safeParse({
+        positionX: 120,
+        positionY: 240,
+        expectedVersion: 0,
       }).success,
     ).toBe(false);
   });

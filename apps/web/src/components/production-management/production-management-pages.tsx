@@ -9,6 +9,7 @@ import { CrewManagement } from "@/components/production-management/crew-manageme
 import { EditManagement } from "@/components/production-management/edit-management";
 import { ExpenseManagement } from "@/components/production-management/expense-management";
 import { FinanceManagement } from "@/components/production-management/finance-management";
+import { MoodboardManagement } from "@/components/production-management/moodboard-management";
 import { SceneManagement } from "@/components/production-management/scene-management";
 import { ShotManagement } from "@/components/production-management/shot-management";
 import { TaskManagement } from "@/components/production-management/task-management";
@@ -28,6 +29,7 @@ export function ProductionManagementPage({
     | "edit"
     | "budget"
     | "expenses"
+    | "moodboards"
     | "call-sheets";
 }) {
   const api = getWebApiClient();
@@ -73,6 +75,7 @@ function ProductionManagementContent({
     | "edit"
     | "budget"
     | "expenses"
+    | "moodboards"
     | "call-sheets";
 }) {
   const canReadCrewDirectory = roleHasCapability(role, "crew.read");
@@ -173,6 +176,16 @@ function ProductionManagementContent({
         productionId={productionId}
         canSubmit={roleHasCapability(role, "expenses.submit")}
         canReview={roleHasCapability(role, "expenses.review")}
+      />
+    );
+  }
+
+  if (resource === "moodboards") {
+    if (!roleHasCapability(role, "moodboards.read")) return <NoAccess />;
+    return (
+      <MoodboardManagement
+        productionId={productionId}
+        canManage={roleHasCapability(role, "moodboards.manage")}
       />
     );
   }

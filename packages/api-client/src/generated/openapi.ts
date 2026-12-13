@@ -3126,6 +3126,481 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/productions/{productionId}/moodboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List moodboards
+         * @description Requires the moodboards.read capability.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                    search?: string;
+                    sort?: "title" | "createdAt" | "updatedAt";
+                };
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated moodboards */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoodboardListSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Create a moodboard
+         * @description Requires the moodboards.manage capability.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MoodboardCreate"];
+                };
+            };
+            responses: {
+                /** @description Moodboard created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoodboardSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/moodboards/{moodboardId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                moodboardId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a moodboard with its cards
+         * @description Requires the moodboards.read capability. The canvas renders the board from this single payload.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    moodboardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Moodboard detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoodboardDetailSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Delete a moodboard
+         * @description Requires the moodboards.manage capability. The cards of the board are removed with it.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    moodboardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Moodboard deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Update a moodboard
+         * @description Requires the moodboards.manage capability. At least one field is required.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    moodboardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MoodboardUpdate"];
+                };
+            };
+            responses: {
+                /** @description Moodboard updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoodboardSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/moodboards/{moodboardId}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                moodboardId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the cards of a moodboard
+         * @description Requires the moodboards.read capability. The cards are ordered by their layer.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    moodboardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Moodboard cards */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoodboardCardListSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Create a moodboard card
+         * @description Requires the moodboards.manage capability. The position is snapped to the shared grid by the server.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    moodboardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MoodboardCardCreate"];
+                };
+            };
+            responses: {
+                /** @description Moodboard card created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoodboardCardSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/moodboards/{moodboardId}/cards/{cardId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                moodboardId: string;
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a moodboard card
+         * @description Requires the moodboards.manage capability.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    moodboardId: string;
+                    cardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Moodboard card deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Update a moodboard card
+         * @description Requires the moodboards.manage capability. Send expectedVersion to reject a stale edit with a conflict.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    moodboardId: string;
+                    cardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MoodboardCardUpdate"];
+                };
+            };
+            responses: {
+                /** @description Moodboard card updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoodboardCardSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/moodboards/{moodboardId}/cards/{cardId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                moodboardId: string;
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a moodboard card
+         * @description Requires the moodboards.manage capability. Only the position and the layer are written, so a drag never rewrites the content of the card. Send expectedVersion to reject a stale move with a conflict.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    moodboardId: string;
+                    cardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MoodboardCardMove"];
+                };
+            };
+            responses: {
+                /** @description Moodboard card moved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoodboardCardSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/moodboards/{moodboardId}/cards/{cardId}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                moodboardId: string;
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach an image to a moodboard card
+         * @description Requires the moodboards.manage capability. The image must be a JPEG, PNG, or WebP file of at most 5 MB. It is stored in a private bucket and served through a short-lived signed URL.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    moodboardId: string;
+                    cardId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Moodboard card updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoodboardCardSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/productions/{productionId}/call-sheets": {
         parameters: {
             query?: never;
@@ -4379,6 +4854,121 @@ export interface components {
         };
         ExpenseClaimReimbursement: {
             reference: string;
+        };
+        /** @enum {string} */
+        MoodboardCardType: "IMAGE" | "TEXT" | "COLOUR_SWATCH";
+        MoodboardSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Moodboard"];
+        };
+        MoodboardDetailSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["MoodboardDetail"];
+        };
+        MoodboardListSuccess: {
+            /** @constant */
+            success: true;
+            data: {
+                items: components["schemas"]["Moodboard"][];
+                pageInfo: components["schemas"]["PageInfo"];
+            };
+        };
+        MoodboardCardSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["MoodboardCard"];
+        };
+        MoodboardCardListSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["MoodboardCard"][];
+        };
+        Moodboard: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productionId: string;
+            title: string;
+            description: string | null;
+            cardCount: number;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MoodboardDetail: components["schemas"]["Moodboard"] & {
+            cards: components["schemas"]["MoodboardCard"][];
+        };
+        MoodboardCard: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            moodboardId: string;
+            /** Format: uuid */
+            productionId: string;
+            cardType: components["schemas"]["MoodboardCardType"];
+            /** @description Horizontal position in canvas units. The server snaps it to the shared grid. */
+            positionX: number;
+            /** @description Vertical position in canvas units. The server snaps it to the shared grid. */
+            positionY: number;
+            width: number;
+            height: number;
+            zIndex: number;
+            content: string | null;
+            imageFilename: string | null;
+            imageMimeType: string | null;
+            imageSizeBytes: number | null;
+            /** @description Short-lived signed URL of the private image. */
+            imageUrl: string | null;
+            colourValue: string | null;
+            /** @description The optimistic-concurrency token of the card. */
+            version: number;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MoodboardCreate: {
+            title: string;
+            description?: string | null;
+        };
+        MoodboardUpdate: {
+            title?: string;
+            description?: string | null;
+        };
+        MoodboardCardCreate: {
+            cardType: components["schemas"]["MoodboardCardType"];
+            positionX?: number;
+            positionY?: number;
+            width?: number;
+            height?: number;
+            zIndex?: number;
+            content?: string | null;
+            colourValue?: string | null;
+        };
+        MoodboardCardUpdate: {
+            positionX?: number | null;
+            positionY?: number | null;
+            width?: number | null;
+            height?: number | null;
+            zIndex?: number | null;
+            content?: string | null;
+            colourValue?: string | null;
+            /** @description The version the client loaded. A stale version is rejected with a conflict. */
+            expectedVersion?: number;
+        };
+        MoodboardCardMove: {
+            positionX: number;
+            positionY: number;
+            zIndex?: number;
+            /** @description The version the client loaded. A stale version is rejected with a conflict. */
+            expectedVersion?: number;
         };
         CallSheetSuccess: {
             /** @constant */

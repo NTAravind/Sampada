@@ -444,4 +444,87 @@ describe("ProductionManagementRepository", () => {
     expect(storageFrom).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
   });
+
+  it("removes the image object when a moodboard card is deleted", async () => {
+    const imagePath =
+      "22222222-2222-4222-8222-222222222222/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/cccccccc-cccc-4ccc-8ccc-cccccccccccc/reference.png";
+    const builder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn(async () => ({
+        data: { image_path: imagePath },
+        error: null,
+      })),
+    };
+    builder.select.mockReturnValue(builder);
+    builder.eq.mockReturnValue(builder);
+    const from = vi.fn(() => builder);
+
+    const rpc = vi.fn(async () => ({
+      data: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      error: null,
+    }));
+
+    const remove = vi.fn(async () => ({ error: null }));
+    const storageFrom = vi.fn(() => ({ remove }));
+
+    const repository = new ProductionManagementRepository({
+      rpc,
+      from,
+      storage: { from: storageFrom },
+    } as unknown as SupabaseClient<Database>);
+
+    const deletedId = await repository.deleteMoodboardCard(
+      "22222222-2222-4222-8222-222222222222",
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    );
+
+    expect(deletedId).toBe("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+    expect(storageFrom).toHaveBeenCalledWith("moodboard-images");
+    expect(remove).toHaveBeenCalledWith([imagePath]);
+  });
+
+  it("removes the image objects of every card when a moodboard is deleted", async () => {
+    const cards = {
+      data: [
+        { image_path: "production/board/card-a/reference.png" },
+        { image_path: "production/board/card-b/reference.png" },
+      ],
+      error: null,
+    };
+
+    // The query resolves the image paths of the cards before the board is
+    // deleted, so the objects can be removed afterwards.
+    const terminal = { not: vi.fn(async () => cards) };
+    const second = { eq: vi.fn(() => terminal) };
+    const builder = { select: vi.fn(() => ({ eq: vi.fn(() => second) })) };
+    const from = vi.fn(() => builder);
+
+    const rpc = vi.fn(async () => ({
+      data: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      error: null,
+    }));
+
+    const remove = vi.fn(async () => ({ error: null }));
+    const storageFrom = vi.fn(() => ({ remove }));
+
+    const repository = new ProductionManagementRepository({
+      rpc,
+      from,
+      storage: { from: storageFrom },
+    } as unknown as SupabaseClient<Database>);
+
+    const deletedId = await repository.deleteMoodboard(
+      "22222222-2222-4222-8222-222222222222",
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    );
+
+    expect(deletedId).toBe("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    expect(storageFrom).toHaveBeenCalledWith("moodboard-images");
+    expect(remove).toHaveBeenCalledWith([
+      "production/board/card-a/reference.png",
+      "production/board/card-b/reference.png",
+    ]);
+  });
 });

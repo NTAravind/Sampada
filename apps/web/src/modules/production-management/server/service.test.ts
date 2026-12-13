@@ -3,6 +3,8 @@ import type {
   DepartmentDto,
   EditEntryDto,
   ExpenseClaimDto,
+  MoodboardCardDto,
+  MoodboardDto,
   ShotDto,
   TakeDto,
   TaskDto,
@@ -30,6 +32,8 @@ const categoryId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const sceneId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 const shotId = "10101010-1010-4101-8101-101010101010";
 const takeId = "20202020-2020-4202-8202-202020202020";
+const moodboardId = "80808080-8080-4808-8808-808080808080";
+const moodboardCardId = "90909090-9090-4909-8909-909090909090";
 
 function taskFixture(overrides: Partial<TaskDto> = {}): TaskDto {
   return {
@@ -230,6 +234,47 @@ function expenseClaimFixture(
   };
 }
 
+function moodboardFixture(overrides: Partial<MoodboardDto> = {}): MoodboardDto {
+  return {
+    id: moodboardId,
+    productionId,
+    title: "Night palette",
+    description: "The blue hour.",
+    cardCount: 1,
+    createdBy: "user-id",
+    createdAt: "2026-12-14T00:00:00.000Z",
+    updatedAt: "2026-12-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function moodboardCardFixture(
+  overrides: Partial<MoodboardCardDto> = {},
+): MoodboardCardDto {
+  return {
+    id: moodboardCardId,
+    moodboardId,
+    productionId,
+    cardType: "TEXT",
+    positionX: 0,
+    positionY: 0,
+    width: 240,
+    height: 180,
+    zIndex: 0,
+    content: "Dawn over the ghat",
+    imageFilename: null,
+    imageMimeType: null,
+    imageSizeBytes: null,
+    imageUrl: null,
+    colourValue: null,
+    version: 1,
+    createdBy: "user-id",
+    createdAt: "2026-12-14T00:00:00.000Z",
+    updatedAt: "2026-12-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
 function createRepository(
   overrides: Partial<ProductionManagementRepositoryContract> = {},
 ): ProductionManagementRepositoryContract {
@@ -303,6 +348,18 @@ function createRepository(
     reimburseExpenseClaim: vi.fn(async () => null),
     deleteExpenseClaim: vi.fn(async () => null),
     uploadExpenseReceipt: vi.fn(async () => null),
+    listMoodboards: vi.fn(async () => ({ rows: [], total: 0 })),
+    findMoodboard: vi.fn(async () => null),
+    listMoodboardCards: vi.fn(async () => []),
+    findMoodboardCard: vi.fn(async () => null),
+    createMoodboard: vi.fn(async () => null),
+    updateMoodboard: vi.fn(async () => null),
+    deleteMoodboard: vi.fn(async () => null),
+    createMoodboardCard: vi.fn(async () => null),
+    updateMoodboardCard: vi.fn(async () => null),
+    moveMoodboardCard: vi.fn(async () => null),
+    deleteMoodboardCard: vi.fn(async () => null),
+    uploadMoodboardCardImage: vi.fn(async () => null),
     ...overrides,
   } as ProductionManagementRepositoryContract;
 }
@@ -942,5 +999,205 @@ describe("ProductionManagementService", () => {
       current.id,
       "NEFT-2026-0001",
     );
+  });
+
+  it("gates the moodboard reads on moodboards.read", async () => {
+    const repository = createRepository();
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.listMoodboards(productionId, { page: 1, pageSize: 25 });
+
+    expect(authorization.requireProductionCapability).toHaveBeenCalledWith(
+      expect.anything(),
+      "user-id",
+      productionId,
+      "moodboards.read",
+    );
+    expect(repository.listMoodboards).toHaveBeenCalledWith(productionId, {
+      page: 1,
+      pageSize: 25,
+    });
+  });
+
+  it("gates the moodboard writes on moodboards.manage", async () => {
+    const board = moodboardFixture();
+    const repository = createRepository({
+      findMoodboard: vi.fn(async () => board),
+      createMoodboard: vi.fn(async () => board),
+      updateMoodboard: vi.fn(async () => board),
+      deleteMoodboard: vi.fn(async () => board.id),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.createMoodboard(productionId, {
+      title: "Night palette",
+      description: null,
+    });
+    await service.updateMoodboard(productionId, board.id, {
+      title: "Night palette v2",
+    });
+    await service.removeMoodboard(productionId, board.id);
+
+    expect(authorization.requireProductionCapability).toHaveBeenCalledTimes(3);
+    for (const call of authorization.requireProductionCapability.mock.calls) {
+      expect(call[3]).toBe("moodboards.manage");
+    }
+  });
+
+  it("merges a partial moodboard update with the persisted board", async () => {
+    const current = moodboardFixture();
+    const repository = createRepository({
+      findMoodboard: vi.fn(async () => current),
+      updateMoodboard: vi.fn(async () => current),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateMoodboard(productionId, current.id, {
+      title: "Night palette v2",
+    });
+
+    expect(repository.updateMoodboard).toHaveBeenCalledWith(
+      productionId,
+      current.id,
+      {
+        title: "Night palette v2",
+        description: current.description,
+      },
+    );
+  });
+
+  it("clears the description when an update carries an explicit null", async () => {
+    const current = moodboardFixture();
+    const repository = createRepository({
+      findMoodboard: vi.fn(async () => current),
+      updateMoodboard: vi.fn(async () => current),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateMoodboard(productionId, current.id, {
+      description: null,
+    });
+
+    expect(repository.updateMoodboard).toHaveBeenCalledWith(
+      productionId,
+      current.id,
+      {
+        title: current.title,
+        description: null,
+      },
+    );
+  });
+
+  it("applies the moodboard card defaults when they are omitted", async () => {
+    const card = moodboardCardFixture();
+    const repository = createRepository({
+      createMoodboardCard: vi.fn(async () => card),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.createMoodboardCard(productionId, moodboardId, {
+      cardType: "TEXT",
+      content: "Dawn over the ghat",
+    });
+
+    expect(repository.createMoodboardCard).toHaveBeenCalledWith(
+      productionId,
+      moodboardId,
+      {
+        cardType: "TEXT",
+        positionX: 0,
+        positionY: 0,
+        width: 240,
+        height: 180,
+        zIndex: 0,
+        content: "Dawn over the ghat",
+        colourValue: null,
+      },
+    );
+  });
+
+  it("passes the expected version through the moodboard card update", async () => {
+    const card = moodboardCardFixture();
+    const repository = createRepository({
+      findMoodboardCard: vi.fn(async () => card),
+      updateMoodboardCard: vi.fn(async () => card),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateMoodboardCard(productionId, moodboardId, card.id, {
+      content: "Edited",
+      expectedVersion: card.version,
+    });
+
+    expect(repository.updateMoodboardCard).toHaveBeenCalledWith(
+      productionId,
+      moodboardId,
+      card.id,
+      {
+        positionX: null,
+        positionY: null,
+        width: null,
+        height: null,
+        zIndex: null,
+        content: "Edited",
+        colourValue: null,
+        expectedVersion: card.version,
+      },
+    );
+  });
+
+  it("sends the drag through the move path", async () => {
+    const card = moodboardCardFixture();
+    const repository = createRepository({
+      moveMoodboardCard: vi.fn(async () => card),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.moveMoodboardCard(productionId, moodboardId, card.id, {
+      positionX: 104,
+      positionY: 200,
+      expectedVersion: card.version,
+    });
+
+    expect(repository.moveMoodboardCard).toHaveBeenCalledWith(
+      productionId,
+      moodboardId,
+      card.id,
+      {
+        positionX: 104,
+        positionY: 200,
+        zIndex: null,
+        expectedVersion: card.version,
+      },
+    );
+    expect(repository.updateMoodboardCard).not.toHaveBeenCalled();
   });
 });

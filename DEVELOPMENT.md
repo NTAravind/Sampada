@@ -58,7 +58,7 @@ pnpm db:stop
 pnpm db:reset
 ```
 
-`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, the Phase 3 shooting workflow, the Phase 4 editorial cut list, and the Phase 5A finance domain), and applies `supabase/seed.sql`.
+`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, the Phase 3 shooting workflow, the Phase 4 editorial cut list, the Phase 5A finance domain, and the Phase 5B moodboard canvas), and applies `supabase/seed.sql`.
 
 Check status, logs, schema health, and migration drift:
 
@@ -101,8 +101,9 @@ The repository currently contains:
 - the complete Phase 3 `/api/v1` shooting-workflow backend (shots, takes, approval);
 - the complete Phase 4 `/api/v1` editorial cut-list backend (entries, CSV and EDL summaries);
 - the complete Phase 5A `/api/v1` finance backend (budget sandbox, shot VFX estimates, departmental budgets, expense claims, private receipts);
-- Phase 2, Phase 3, Phase 4, and Phase 5A methods in the shared `@sampada/api-client`;
-- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, shooting, the editorial cut list, budgets, and expenses.
+- the complete Phase 5B `/api/v1` moodboard backend (boards, image/text/colour-swatch cards, the grid-snapped drag path, optimistic concurrency, private images);
+- Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B methods in the shared `@sampada/api-client`;
+- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, shooting, the editorial cut list, budgets, expenses, and moodboards.
 
 The screens use the same client methods as other API consumers. Browser E2E is covered locally by the Playwright suite; physical-device verification remains outstanding.
 
@@ -142,9 +143,10 @@ Current unit coverage includes:
 - production-management repository lookup, null mapping, and duplicate-override behavior;
 - cut list payload building, timecode/reel/transition validation, and CSV/CMX3600 EDL summary generation;
 - the VFX budget sandbox projection (which shot methods contribute, contingency handling, and the over-cap flags);
-- the finance payload builders and the expense-claim receipt cleanup on deletion.
+- the finance payload builders and the expense-claim receipt cleanup on deletion;
+- the moodboard payload builders, the shared grid snap, the zoom clamp, the moodboard service capability gates and partial-update merging, and the moodboard image cleanup on card and board deletion.
 
-The Phase 2/Phase 3/Phase 4/Phase 5A production-management module has focused unit tests across its service, repository, payload, and summary files, covering partial-update merging, capability gating, RPC argument construction, and summary formatting.
+The Phase 2/Phase 3/Phase 4/Phase 5A/Phase 5B production-management module has focused unit tests across its service, repository, payload, and summary files, covering partial-update merging, capability gating, RPC argument construction, and summary formatting.
 
 ### Database tests
 
@@ -161,6 +163,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - Phase 3 `shots`/`takes` schema, enums, capability gates, approval idempotency, and cleanup order;
 - Phase 4 `edit_entries` schema, enum, capability gates, duplicate/take-mismatch conflicts, and cleanup order;
 - Phase 5A `production_budgets`/`departments`/`expense_claims` schema, both enums, the seeded departments, capability gates, the expense-claim state machine, receipt metadata, and the cleanup order that removes claims before departments;
+- Phase 5B `moodboards`/`moodboard_cards` schema, the card-type enum, capability gates, the grid snap, the optimistic-concurrency rejection, the storage policies, and the cleanup order that removes cards before boards;
 - `security invoker` public wrappers and `security definer` private implementations;
 - direct-write denial;
 - crew self-scope and availability ownership;
@@ -169,7 +172,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - planning-scene ownership and cross-production reference rejection;
 - nested call-sheet replacement, duplication, conflicts, and transactional audit/event writes.
 
-The current local run covers five SQL files with 251 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
+The current local run covers six SQL files with 303 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
 
 ### API integration tests
 
@@ -223,7 +226,9 @@ The suite covers:
 - shot creation, take recording, approval, and status filtering (Phase 3);
 - cut list entry creation, editorial status updates, status filtering, and deletion (Phase 4);
 - the VFX budget projection, cap update, shot estimate, and departmental budget creation (Phase 5A);
-- the expense-claim lifecycle from submission through approval and reimbursement (Phase 5A).
+- the expense-claim lifecycle from submission through approval and reimbursement (Phase 5A);
+- moodboard creation, card creation, the grid-snapped drag, and the persisted layout after a reload (Phase 5B);
+- the colour-swatch card edit, the card deletion, and the board deletion (Phase 5B).
 
 ### Phase 2
 
@@ -263,7 +268,16 @@ The suite covers:
 - the approve, reimburse, and reject transitions, and the invalid-transition conflict;
 - the departmental spend projection after a claim is approved.
 
-The suite contains 36 focused tests across the Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5A files.
+### Phase 5B
+
+- authentication and production isolation for moodboards and cards;
+- board CRUD and the card list;
+- text, colour-swatch, and image card creation;
+- the grid-snapped move and the stale-version conflict;
+- the card edit and the private image upload with a signed URL;
+- the card and board deletion.
+
+The suite contains 47 focused tests across the Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B files.
 
 The suite cleans up created productions. Local Auth users created by the test remain in the local Auth schema; `db:reset` removes them.
 
@@ -347,6 +361,14 @@ api.editEntries.create(productionId, { shotId, status: "SELECTED" });
 api.editEntries.update(productionId, entryId, { status: "REJECTED" });
 api.editEntries.summaryCsv(productionId);
 api.editEntries.summaryEdl(productionId);
+api.moodboards.list(productionId);
+api.moodboards.create(productionId, { title: "Night palette" });
+api.moodboards.moveCard(productionId, moodboardId, cardId, {
+  positionX: 120,
+  positionY: 80,
+  expectedVersion: 3,
+});
+api.moodboards.uploadCardImage(productionId, moodboardId, cardId, file);
 ```
 
 For call-sheet updates, an omitted `scenes`, `crew`, or `cast` array retains the existing list. A supplied array replaces that complete child list.
@@ -362,7 +384,7 @@ pnpm --filter @sampada/mobile build
 
 The mobile app uses the same API base URL and Supabase publishable key as web. Its persisted Supabase session is stored in Expo SecureStore, not AsyncStorage.
 
-The mobile app exposes Phase 2, Phase 3, Phase 4, and Phase 5A production-management resource screens (including the **Shooting**, **Edit**, **Budget**, and **Expenses** resources) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
+The mobile app exposes Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B production-management resource screens (including the **Shooting**, **Edit**, **Budget**, **Expenses**, and **Moodboards** resources) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
 
 ## Troubleshooting
 
@@ -390,6 +412,14 @@ Run `pnpm db:types` after applying migrations and include the generated file in 
 ### Casting photo upload is rejected
 
 The upload must be `multipart/form-data` with a `file` field. Supported MIME types are JPEG, PNG, and WebP, and the maximum size is 5 MiB. The private storage bucket also enforces these limits.
+
+### A moodboard move returns `409 CONFLICT`
+
+The card was changed by someone else after the client loaded it. The card carries a `version` that the client sends back as `expectedVersion`; a stale value is rejected. Reload the board and retry with the fresh version.
+
+### A moodboard card lands off the grid
+
+The server snaps a position to the shared eight-unit grid (`MOODBOARD_GRID_SIZE` in `@sampada/types`, mirrored by `private.snap_to_moodboard_grid`). A position that is not a multiple of eight is rounded to the nearest step, so the client and the database always agree on the persisted layout.
 
 ### A `CREW_MEMBER` receives `403` for a list endpoint
 

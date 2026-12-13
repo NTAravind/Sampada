@@ -2,14 +2,15 @@
 
 ## Scope
 
-This document describes the implemented Phase 1 foundation, Phase 2 production-management system, Phase 3 shooting workflow, Phase 4 editorial cut list, and Phase 5A finance domain:
+This document describes the implemented Phase 1 foundation, Phase 2 production-management system, Phase 3 shooting workflow, Phase 4 editorial cut list, Phase 5A finance domain, and Phase 5B moodboard canvas:
 
 - Phase 1 owns identity, productions, memberships, invitations, audit history, and the shared API foundation.
 - Phase 2 adds crew, task categories/tasks, casting with private photos, planning-only scenes, and call sheets.
 - Phase 3 adds the shooting workflow: `shots` under a planning scene, `takes` per shot, and shot approval against a take.
 - Phase 4 adds the editorial cut list: one `edit_entries` row per shot, optionally referencing one of that shot's takes, plus server-generated CSV and CMX3600 EDL summaries.
 - Phase 5A adds the finance domain: a per-production VFX budget, a per-shot VFX estimate that feeds a projected-spend sandbox, production-scoped departmental budgets, and expense claims with private receipts.
-- The web and mobile applications expose production-scoped Phase 2, Phase 3, Phase 4, and Phase 5A management workflows through the shared typed client.
+- Phase 5B adds the moodboard canvas: production-scoped boards and image/text/colour-swatch cards with a grid-snapped, persisted layout.
+- The web and mobile applications expose production-scoped Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B management workflows through the shared typed client.
 - Realtime production workflows are outside the current scope; the `scenes` tables remain planning metadata used by call sheets and now also anchor shots.
 
 ## Principles
@@ -19,7 +20,7 @@ This document describes the implemented Phase 1 foundation, Phase 2 production-m
 3. **Production isolation.** Every production-owned query and mutation is scoped to one production.
 4. **Database-enforced boundaries.** RLS protects direct Data API access in addition to service checks.
 5. **One shared client.** Request construction, response unwrapping, timeouts, and typed errors live in `packages/api-client`.
-6. **Audited transitions.** Production, membership, Phase 2, Phase 3, Phase 4, and Phase 5A mutations write audit and event records in the same database transaction as the state change.
+6. **Audited transitions.** Production, membership, Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B mutations write audit and event records in the same database transaction as the state change.
 7. **Small reversible choices.** Missing external services are explicitly marked unconfigured rather than replaced with fake behavior.
 
 ## System context
@@ -62,7 +63,7 @@ The mobile application has sign-in and production-selection workflows plus produ
 
 - `@sampada/types`: DTOs, roles, statuses, and the centralized role-to-capability map.
 - `@sampada/validators`: Zod schemas shared by clients and API request parsing.
-- `@sampada/api-client`: typed client generated from the OpenAPI contract, with handwritten Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5A resource methods.
+- `@sampada/api-client`: typed client generated from the OpenAPI contract, with handwritten Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B resource methods.
 - `@sampada/design-tokens`: shared colors, typography, spacing, and CSS tokens.
 - `@sampada/config`: shared TypeScript configuration.
 
@@ -148,7 +149,7 @@ Direct authenticated writes to production-management tables are revoked. Public 
 - update the parent and replace child rows atomically where applicable;
 - write the audit row and production event in the same transaction.
 
-Phase 2 uses this split for crew, task category, task, casting, casting photo metadata, planning scene, and call-sheet mutations, including call-sheet duplication. Phase 3 uses the same split for shot create/update/delete, take create/update/delete, and shot approval. Phase 4 uses it for cut list entry create/update/delete. Phase 5A uses it for the budget update, shot VFX estimate, department CRUD, and the whole expense-claim lifecycle. The private implementations use a fixed empty `search_path` and qualified object names.
+Phase 2 uses this split for crew, task category, task, casting, casting photo metadata, planning scene, and call-sheet mutations, including call-sheet duplication. Phase 3 uses the same split for shot create/update/delete, take create/update/delete, and shot approval. Phase 4 uses it for cut list entry create/update/delete. Phase 5A uses it for the budget update, shot VFX estimate, department CRUD, and the whole expense-claim lifecycle. Phase 5B uses it for the moodboard and card mutations, including the drag path and the image attachment. The private implementations use a fixed empty `search_path` and qualified object names.
 
 ## Domain boundaries
 
@@ -196,6 +197,20 @@ When `scenes`, `crew`, or `cast` is supplied to create or update, that array is 
 
 Duplication copies the source sheet's fields and all nested scene, crew, and cast assignments. The request may override `dayLabel` and `shootingDate`; omitted values preserve the source date, while an omitted label receives a generated unique copy label.
 
+### Moodboards
+
+A moodboard is a production-owned canvas: a title, a description, and a set of cards. A card is an image, a text note, or a colour swatch, and it carries a position, a size, a layer, and a version.
+
+A position is stored in **canvas units**, not pixels. The canvas is infinite in both directions, so a position is bounded rather than anchored to a viewport, and the client renders a card at `position * zoom`. The same layout therefore renders correctly at every zoom level and on every screen size.
+
+The position is snapped to a shared grid of eight canvas units. The step is duplicated in `MOODBOARD_GRID_SIZE` (`@sampada/types`) and in `private.snap_to_moodboard_grid` (PostgreSQL) on purpose: the client snaps for a responsive drag, and the database snaps so the persisted layout is canonical no matter which client moved the card.
+
+The drag path is its own RPC. `move_moodboard_card` writes only the position, the layer, and the version, so a drag never rewrites the content of a card, while still recording the `moodboard_card.updated` audit row.
+
+Every card carries a `version` that starts at `1` and increments on every update, move, and image attachment. A move or an edit carries the `expected_version` the client loaded; the database rejects a stale value with `object_not_in_prerequisite_state` (`55000`), which the API maps to `409 CONFLICT`. The optimistic-concurrency check is the same SQLSTATE the expense-claim state machine uses, so the API needs no new error mapping.
+
+Card images are stored in the private `moodboard-images` Supabase Storage bucket. The API accepts JPEG, PNG, or WebP files up to 5 MiB, stores only the internal object path in PostgreSQL, and returns a short-lived signed URL. It never returns a public object path.
+
 ## Audit and event retention
 
 `audit_logs` and `production_events` retain history after production deletion by using nullable `production_id` foreign keys with `ON DELETE SET NULL`. The deleting operation is recorded before the cascade, so the historical record remains with a null production reference and the deleted entity ID in `entity_id`/payload.
@@ -207,6 +222,8 @@ Phase 3 writes audit/event actions for shot and take create/update/delete operat
 Phase 4 writes audit/event actions for cut list entry create/update/delete operations (`edit_entry.created`, `edit_entry.updated`, `edit_entry.deleted`) through the same private audit writer in the same transaction as the state change.
 
 Phase 5A writes audit/event actions for budget and VFX estimate updates (`production_budget.updated`, `shot.vfx_estimate_updated`), department create/update/delete, and the whole expense-claim lifecycle (`expense_claim.created`, `.updated`, `.receipt_updated`, `.approved`, `.rejected`, `.reimbursed`, `.deleted`).
+
+Phase 5B writes audit/event actions for moodboard create/update/delete (`moodboard.created`, `.updated`, `.deleted`) and for moodboard card create/update/move/image/delete (`moodboard_card.created`, `.updated`, `.image_updated`, `.deleted`), through the same private audit writer in the same transaction as the state change.
 
 ## Error model
 
@@ -248,3 +265,7 @@ pnpm typecheck
 9. **The VFX sandbox is an estimate sandbox, not a ledger.** It projects persisted per-shot estimates against a cap; it never books, posts, or settles money. Departmental budgets track approved and reimbursed claims.
 10. **Financial visibility and financial management are separate capabilities.** `budgets.read` sees the figures, `budgets.manage` changes them, `expenses.submit` files a claim, and `expenses.review` approves and reimburses. A crew member can file a claim without seeing the budget.
 11. **Finance lives behind its own production-scoped routes.** The budget and expense screens are separate navigation entries so a role that can file a claim without reading budgets is still routed somewhere useful.
+12. **A moodboard position is stored in canvas units, not pixels.** The layout is therefore resolution-independent and renders correctly at every zoom level.
+13. **The grid step is duplicated on purpose.** `MOODBOARD_GRID_SIZE` in `@sampada/types` and `private.snap_to_moodboard_grid` in PostgreSQL must stay in sync; the client snaps for responsiveness and the database snaps for canonical storage.
+14. **Dragging is a separate write path.** `move_moodboard_card` touches only the position, the layer, and the version, so a drag cannot rewrite the content of a card by accident.
+15. **Optimistic concurrency reuses the existing conflict code.** A stale `expected_version` raises `object_not_in_prerequisite_state` (`55000`), which the API already maps to `409 CONFLICT`.

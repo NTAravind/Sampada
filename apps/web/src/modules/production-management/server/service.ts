@@ -9,6 +9,10 @@ import type {
   EditEntryDto,
   ExpenseClaimDto,
   ExpenseReceiptMimeType,
+  MoodboardCardDto,
+  MoodboardDetailDto,
+  MoodboardDto,
+  MoodboardImageMimeType,
   PaginatedResponse,
   SceneDto,
   ShotApprovalValues,
@@ -43,6 +47,12 @@ import type {
   ExpenseClaimReviewInput,
   ExpenseClaimReimbursementInput,
   ExpenseClaimUpdateInput,
+  MoodboardCardCreateInput,
+  MoodboardCardMoveInput,
+  MoodboardCardUpdateInput,
+  MoodboardCreateInput,
+  MoodboardListQueryInput,
+  MoodboardUpdateInput,
   SceneCreateInput,
   SceneListQueryInput,
   SceneUpdateInput,
@@ -62,6 +72,10 @@ import type {
   TakeUpdateInput,
 } from "@sampada/validators";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  MOODBOARD_DEFAULT_CARD_HEIGHT,
+  MOODBOARD_DEFAULT_CARD_WIDTH,
+} from "@sampada/types";
 import type { Database } from "@/lib/supabase/database.types";
 import {
   assertDatabaseSuccess,
@@ -79,6 +93,7 @@ import {
   type CrewMemberListOptions,
   type EditEntryListOptions,
   type ExpenseClaimListOptions,
+  type MoodboardListOptions,
   type SceneListOptions,
   type ShotListOptions,
   type TakeListOptions,
@@ -538,6 +553,89 @@ export interface ProductionManagementRepositoryContract {
     filename: string | null,
     mimeType: ExpenseReceiptMimeType,
   ): Promise<ExpenseClaimDto | null>;
+  listMoodboards(
+    productionId: string,
+    options: MoodboardListOptions,
+  ): Promise<{ rows: MoodboardDto[]; total: number }>;
+  findMoodboard(
+    productionId: string,
+    moodboardId: string,
+  ): Promise<MoodboardDto | null>;
+  listMoodboardCards(
+    productionId: string,
+    moodboardId: string,
+  ): Promise<MoodboardCardDto[]>;
+  findMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+  ): Promise<MoodboardCardDto | null>;
+  createMoodboard(
+    productionId: string,
+    values: { title: string; description: string | null },
+  ): Promise<MoodboardDto | null>;
+  updateMoodboard(
+    productionId: string,
+    moodboardId: string,
+    values: { title: string; description: string | null },
+  ): Promise<MoodboardDto | null>;
+  deleteMoodboard(
+    productionId: string,
+    moodboardId: string,
+  ): Promise<string | null>;
+  createMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    values: {
+      cardType: MoodboardCardDto["cardType"];
+      positionX: number;
+      positionY: number;
+      width: number;
+      height: number;
+      zIndex: number;
+      content: string | null;
+      colourValue: string | null;
+    },
+  ): Promise<MoodboardCardDto | null>;
+  updateMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+    values: {
+      positionX: number | null;
+      positionY: number | null;
+      width: number | null;
+      height: number | null;
+      zIndex: number | null;
+      content: string | null;
+      colourValue: string | null;
+      expectedVersion: number | null;
+    },
+  ): Promise<MoodboardCardDto | null>;
+  moveMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+    values: {
+      positionX: number;
+      positionY: number;
+      zIndex: number | null;
+      expectedVersion: number | null;
+    },
+  ): Promise<MoodboardCardDto | null>;
+  deleteMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+  ): Promise<string | null>;
+  uploadMoodboardCardImage(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+    bytes: Uint8Array,
+    filename: string | null,
+    mimeType: MoodboardImageMimeType,
+  ): Promise<MoodboardCardDto | null>;
 }
 
 export class ProductionManagementService {
@@ -2620,6 +2718,360 @@ export class ProductionManagementService {
         return { id };
       },
       "Only pending expense claims can be deleted.",
+    );
+  }
+
+  // Phase 5B — moodboard canvas ----------------------------------------------
+
+  async listMoodboards(
+    productionId: string,
+    input: MoodboardListQueryInput,
+  ): Promise<PaginatedResponse<MoodboardDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.read",
+    );
+    return this.withDatabaseError(
+      "The moodboards could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listMoodboards(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.search ? { search: input.search } : {}),
+            ...(input.sort ? { sort: input.sort } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  /**
+   * A board with its cards. The canvas renders the board from this single
+   * payload, so the client does not have to join two requests.
+   */
+  async getMoodboard(
+    productionId: string,
+    moodboardId: string,
+  ): Promise<MoodboardDetailDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.read",
+    );
+    return this.withDatabaseError(
+      "The moodboard could not be loaded.",
+      async () => {
+        const board = await this.repository.findMoodboard(
+          productionId,
+          moodboardId,
+        );
+        if (!board) {
+          throw notFound("The moodboard was not found.");
+        }
+        const cards = await this.repository.listMoodboardCards(
+          productionId,
+          moodboardId,
+        );
+        return { ...board, cards };
+      },
+    );
+  }
+
+  async listMoodboardCards(
+    productionId: string,
+    moodboardId: string,
+  ): Promise<MoodboardCardDto[]> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.read",
+    );
+    return this.withDatabaseError(
+      "The moodboard cards could not be loaded.",
+      async () => this.repository.listMoodboardCards(productionId, moodboardId),
+    );
+  }
+
+  async createMoodboard(
+    productionId: string,
+    input: MoodboardCreateInput,
+  ): Promise<MoodboardDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.manage",
+    );
+    return this.withDatabaseError(
+      "The moodboard could not be created.",
+      async () => {
+        const board = await this.repository.createMoodboard(productionId, {
+          title: input.title,
+          description: input.description ?? null,
+        });
+        if (!board) {
+          throw notFound("The moodboard was not found.");
+        }
+        return board;
+      },
+    );
+  }
+
+  async updateMoodboard(
+    productionId: string,
+    moodboardId: string,
+    input: MoodboardUpdateInput,
+  ): Promise<MoodboardDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.manage",
+    );
+    const current = await this.repository.findMoodboard(
+      productionId,
+      moodboardId,
+    );
+    if (!current) {
+      throw notFound("The moodboard was not found.");
+    }
+    return this.withDatabaseError(
+      "The moodboard could not be updated.",
+      async () => {
+        const board = await this.repository.updateMoodboard(
+          productionId,
+          moodboardId,
+          {
+            title: input.title ?? current.title,
+            description:
+              input.description === undefined
+                ? current.description
+                : input.description,
+          },
+        );
+        if (!board) {
+          throw notFound("The moodboard was not found.");
+        }
+        return board;
+      },
+    );
+  }
+
+  async removeMoodboard(
+    productionId: string,
+    moodboardId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.manage",
+    );
+    return this.withDatabaseError(
+      "The moodboard could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteMoodboard(
+          productionId,
+          moodboardId,
+        );
+        if (!id) {
+          throw notFound("The moodboard was not found.");
+        }
+        return { id };
+      },
+    );
+  }
+
+  async createMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    input: MoodboardCardCreateInput,
+  ): Promise<MoodboardCardDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.manage",
+    );
+    return this.withDatabaseError(
+      "The moodboard card could not be created.",
+      async () => {
+        const card = await this.repository.createMoodboardCard(
+          productionId,
+          moodboardId,
+          {
+            cardType: input.cardType,
+            positionX: input.positionX ?? 0,
+            positionY: input.positionY ?? 0,
+            width: input.width ?? MOODBOARD_DEFAULT_CARD_WIDTH,
+            height: input.height ?? MOODBOARD_DEFAULT_CARD_HEIGHT,
+            zIndex: input.zIndex ?? 0,
+            content: input.content ?? null,
+            colourValue: input.colourValue ?? null,
+          },
+        );
+        if (!card) {
+          throw notFound("The moodboard card was not found.");
+        }
+        return card;
+      },
+    );
+  }
+
+  async updateMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+    input: MoodboardCardUpdateInput,
+  ): Promise<MoodboardCardDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.manage",
+    );
+    const current = await this.repository.findMoodboardCard(
+      productionId,
+      moodboardId,
+      cardId,
+    );
+    if (!current) {
+      throw notFound("The moodboard card was not found.");
+    }
+    return this.withDatabaseError(
+      "The moodboard card could not be updated.",
+      async () => {
+        const card = await this.repository.updateMoodboardCard(
+          productionId,
+          moodboardId,
+          cardId,
+          {
+            positionX: input.positionX ?? null,
+            positionY: input.positionY ?? null,
+            width: input.width ?? null,
+            height: input.height ?? null,
+            zIndex: input.zIndex ?? null,
+            content: input.content === undefined ? null : input.content,
+            colourValue:
+              input.colourValue === undefined ? null : input.colourValue,
+            expectedVersion: input.expectedVersion ?? null,
+          },
+        );
+        if (!card) {
+          throw notFound("The moodboard card was not found.");
+        }
+        return card;
+      },
+      "The moodboard card was changed by someone else. Reload the board and try again.",
+    );
+  }
+
+  /**
+   * Moves a card. The drag path only writes the position and the layer, so a
+   * drag never rewrites the content of the card.
+   */
+  async moveMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+    input: MoodboardCardMoveInput,
+  ): Promise<MoodboardCardDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.manage",
+    );
+    return this.withDatabaseError(
+      "The moodboard card could not be moved.",
+      async () => {
+        const card = await this.repository.moveMoodboardCard(
+          productionId,
+          moodboardId,
+          cardId,
+          {
+            positionX: input.positionX,
+            positionY: input.positionY,
+            zIndex: input.zIndex ?? null,
+            expectedVersion: input.expectedVersion ?? null,
+          },
+        );
+        if (!card) {
+          throw notFound("The moodboard card was not found.");
+        }
+        return card;
+      },
+      "The moodboard card was changed by someone else. Reload the board and try again.",
+    );
+  }
+
+  async removeMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.manage",
+    );
+    return this.withDatabaseError(
+      "The moodboard card could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteMoodboardCard(
+          productionId,
+          moodboardId,
+          cardId,
+        );
+        if (!id) {
+          throw notFound("The moodboard card was not found.");
+        }
+        return { id };
+      },
+    );
+  }
+
+  async uploadMoodboardCardImage(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+    file: File,
+  ): Promise<MoodboardCardDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "moodboards.manage",
+    );
+    return this.withDatabaseError(
+      "The moodboard image could not be saved.",
+      async () => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const card = await this.repository.uploadMoodboardCardImage(
+          productionId,
+          moodboardId,
+          cardId,
+          bytes,
+          file.name || null,
+          file.type as MoodboardImageMimeType,
+        );
+        if (!card) {
+          throw notFound("The moodboard card was not found.");
+        }
+        return card;
+      },
+      "Only image cards can carry an image.",
     );
   }
 

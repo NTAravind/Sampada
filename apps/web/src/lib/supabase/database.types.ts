@@ -720,6 +720,125 @@ export type Database = {
           },
         ]
       }
+      moodboard_cards: {
+        Row: {
+          card_type: Database["public"]["Enums"]["moodboard_card_type"]
+          colour_value: string | null
+          content: string | null
+          created_at: string
+          created_by: string
+          height: number
+          id: string
+          image_filename: string | null
+          image_mime_type: string | null
+          image_path: string | null
+          image_size_bytes: number | null
+          moodboard_id: string
+          position_x: number
+          position_y: number
+          production_id: string
+          updated_at: string
+          version: number
+          width: number
+          z_index: number
+        }
+        Insert: {
+          card_type: Database["public"]["Enums"]["moodboard_card_type"]
+          colour_value?: string | null
+          content?: string | null
+          created_at?: string
+          created_by: string
+          height?: number
+          id?: string
+          image_filename?: string | null
+          image_mime_type?: string | null
+          image_path?: string | null
+          image_size_bytes?: number | null
+          moodboard_id: string
+          position_x?: number
+          position_y?: number
+          production_id: string
+          updated_at?: string
+          version?: number
+          width?: number
+          z_index?: number
+        }
+        Update: {
+          card_type?: Database["public"]["Enums"]["moodboard_card_type"]
+          colour_value?: string | null
+          content?: string | null
+          created_at?: string
+          created_by?: string
+          height?: number
+          id?: string
+          image_filename?: string | null
+          image_mime_type?: string | null
+          image_path?: string | null
+          image_size_bytes?: number | null
+          moodboard_id?: string
+          position_x?: number
+          position_y?: number
+          production_id?: string
+          updated_at?: string
+          version?: number
+          width?: number
+          z_index?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "moodboard_cards_moodboard_id_production_id_fkey"
+            columns: ["moodboard_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "moodboards"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "moodboard_cards_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      moodboards: {
+        Row: {
+          created_at: string
+          created_by: string
+          description: string | null
+          id: string
+          production_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          description?: string | null
+          id?: string
+          production_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          description?: string | null
+          id?: string
+          production_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "moodboards_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       production_budgets: {
         Row: {
           created_at: string
@@ -1405,6 +1524,44 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      attach_moodboard_card_image: {
+        Args: {
+          new_image_filename: string
+          new_image_mime_type: string
+          new_image_path: string
+          new_image_size_bytes: number
+          target_card_id: string
+          target_moodboard_id: string
+          target_production_id: string
+        }
+        Returns: {
+          card_type: Database["public"]["Enums"]["moodboard_card_type"]
+          colour_value: string | null
+          content: string | null
+          created_at: string
+          created_by: string
+          height: number
+          id: string
+          image_filename: string | null
+          image_mime_type: string | null
+          image_path: string | null
+          image_size_bytes: number | null
+          moodboard_id: string
+          position_x: number
+          position_y: number
+          production_id: string
+          updated_at: string
+          version: number
+          width: number
+          z_index: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "moodboard_cards"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_call_sheet: {
         Args: {
           call_sheet_basecamp_location?: string
@@ -1629,6 +1786,69 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "expense_claims"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_moodboard: {
+        Args: {
+          new_description: string
+          new_title: string
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          description: string | null
+          id: string
+          production_id: string
+          title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "moodboards"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_moodboard_card: {
+        Args: {
+          new_card_type: Database["public"]["Enums"]["moodboard_card_type"]
+          new_colour_value: string
+          new_content: string
+          new_height: number
+          new_position_x: number
+          new_position_y: number
+          new_width: number
+          new_z_index: number
+          target_moodboard_id: string
+          target_production_id: string
+        }
+        Returns: {
+          card_type: Database["public"]["Enums"]["moodboard_card_type"]
+          colour_value: string | null
+          content: string | null
+          created_at: string
+          created_by: string
+          height: number
+          id: string
+          image_filename: string | null
+          image_mime_type: string | null
+          image_path: string | null
+          image_size_bytes: number | null
+          moodboard_id: string
+          position_x: number
+          position_y: number
+          production_id: string
+          updated_at: string
+          version: number
+          width: number
+          z_index: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "moodboard_cards"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -1890,6 +2110,18 @@ export type Database = {
         Args: { target_expense_id: string; target_production_id: string }
         Returns: string
       }
+      delete_moodboard: {
+        Args: { target_moodboard_id: string; target_production_id: string }
+        Returns: string
+      }
+      delete_moodboard_card: {
+        Args: {
+          target_card_id: string
+          target_moodboard_id: string
+          target_production_id: string
+        }
+        Returns: string
+      }
       delete_production: {
         Args: { target_production_id: string }
         Returns: string
@@ -1942,6 +2174,44 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "call_sheets"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      move_moodboard_card: {
+        Args: {
+          expected_version: number
+          new_position_x: number
+          new_position_y: number
+          new_z_index: number
+          target_card_id: string
+          target_moodboard_id: string
+          target_production_id: string
+        }
+        Returns: {
+          card_type: Database["public"]["Enums"]["moodboard_card_type"]
+          colour_value: string | null
+          content: string | null
+          created_at: string
+          created_by: string
+          height: number
+          id: string
+          image_filename: string | null
+          image_mime_type: string | null
+          image_path: string | null
+          image_size_bytes: number | null
+          moodboard_id: string
+          position_x: number
+          position_y: number
+          production_id: string
+          updated_at: string
+          version: number
+          width: number
+          z_index: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "moodboard_cards"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -2356,6 +2626,71 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      update_moodboard: {
+        Args: {
+          new_description: string
+          new_title: string
+          target_moodboard_id: string
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          description: string | null
+          id: string
+          production_id: string
+          title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "moodboards"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_moodboard_card: {
+        Args: {
+          expected_version: number
+          new_colour_value: string
+          new_content: string
+          new_height: number
+          new_position_x: number
+          new_position_y: number
+          new_width: number
+          new_z_index: number
+          target_card_id: string
+          target_moodboard_id: string
+          target_production_id: string
+        }
+        Returns: {
+          card_type: Database["public"]["Enums"]["moodboard_card_type"]
+          colour_value: string | null
+          content: string | null
+          created_at: string
+          created_by: string
+          height: number
+          id: string
+          image_filename: string | null
+          image_mime_type: string | null
+          image_path: string | null
+          image_size_bytes: number | null
+          moodboard_id: string
+          position_x: number
+          position_y: number
+          production_id: string
+          updated_at: string
+          version: number
+          width: number
+          z_index: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "moodboard_cards"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_production: {
         Args: {
           clear_logline?: boolean
@@ -2614,6 +2949,7 @@ export type Database = {
       expense_claim_status: "PENDING" | "APPROVED" | "REIMBURSED" | "REJECTED"
       expense_payment_mode: "UPI" | "CASH" | "CARD"
       invitation_status: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED"
+      moodboard_card_type: "IMAGE" | "TEXT" | "COLOUR_SWATCH"
       production_method: "PRACTICAL" | "HYBRID" | "FULL_VFX"
       production_role:
         | "OWNER"
@@ -2790,6 +3126,7 @@ export const Constants = {
       expense_claim_status: ["PENDING", "APPROVED", "REIMBURSED", "REJECTED"],
       expense_payment_mode: ["UPI", "CASH", "CARD"],
       invitation_status: ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"],
+      moodboard_card_type: ["IMAGE", "TEXT", "COLOUR_SWATCH"],
       production_method: ["PRACTICAL", "HYBRID", "FULL_VFX"],
       production_role: [
         "OWNER",

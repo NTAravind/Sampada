@@ -53,6 +53,11 @@ const navigationItems = [
     capability: "expenses.submit" as const,
   },
   {
+    href: "/moodboards",
+    label: "Moodboards",
+    capability: "moodboards.read" as const,
+  },
+  {
     href: "/call-sheets",
     label: "Call sheets",
     capability: "schedules.read" as const,

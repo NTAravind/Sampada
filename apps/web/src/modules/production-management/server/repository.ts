@@ -13,6 +13,9 @@ import type {
   EditEntryValues,
   ExpenseClaimDto,
   ExpenseReceiptMimeType,
+  MoodboardCardDto,
+  MoodboardDto,
+  MoodboardImageMimeType,
   ProductionMethod,
   SceneDto,
   ShotApprovalValues,
@@ -48,6 +51,8 @@ type ProductionBudgetRow =
 type ExpenseClaimRow = Database["public"]["Tables"]["expense_claims"]["Row"];
 type DepartmentTotalRow =
   Database["public"]["Views"]["department_budget_totals"]["Row"];
+type MoodboardRow = Database["public"]["Tables"]["moodboards"]["Row"];
+type MoodboardCardRow = Database["public"]["Tables"]["moodboard_cards"]["Row"];
 
 /**
  * An expense claim joined with its department. The claimant display name is
@@ -108,6 +113,13 @@ export interface ExpenseClaimListOptions {
   mine?: boolean;
   claimantUserId: string;
   sort?: "createdAt" | "amount" | "status";
+}
+
+export interface MoodboardListOptions {
+  page: number;
+  pageSize: number;
+  search?: string;
+  sort?: "title" | "createdAt" | "updatedAt";
 }
 
 export interface CrewMemberListOptions {
@@ -256,6 +268,9 @@ const CASTING_PHOTO_URL_TTL_SECONDS = 300;
 const EXPENSE_RECEIPT_BUCKET = "expense-receipts";
 const EXPENSE_RECEIPT_URL_TTL_SECONDS = 300;
 
+const MOODBOARD_IMAGE_BUCKET = "moodboard-images";
+const MOODBOARD_IMAGE_URL_TTL_SECONDS = 300;
+
 function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
@@ -271,6 +286,57 @@ function receiptExtension(mimeType: ExpenseReceiptMimeType): string {
     case "application/pdf":
       return "pdf";
   }
+}
+
+function moodboardImageExtension(mimeType: MoodboardImageMimeType): string {
+  switch (mimeType) {
+    case "image/jpeg":
+      return "jpg";
+    case "image/png":
+      return "png";
+    case "image/webp":
+      return "webp";
+  }
+}
+
+function toMoodboardDto(row: MoodboardRow, cardCount: number): MoodboardDto {
+  return {
+    id: row.id,
+    productionId: row.production_id,
+    title: row.title,
+    description: row.description,
+    cardCount,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toMoodboardCardDto(
+  row: MoodboardCardRow,
+  imageUrl: string | null,
+): MoodboardCardDto {
+  return {
+    id: row.id,
+    moodboardId: row.moodboard_id,
+    productionId: row.production_id,
+    cardType: row.card_type,
+    positionX: Number(row.position_x),
+    positionY: Number(row.position_y),
+    width: Number(row.width),
+    height: Number(row.height),
+    zIndex: row.z_index,
+    content: row.content,
+    imageFilename: row.image_filename,
+    imageMimeType: row.image_mime_type,
+    imageSizeBytes: row.image_size_bytes,
+    imageUrl,
+    colourValue: row.colour_value,
+    version: row.version,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
 
 function toDepartmentDto(row: DepartmentTotalRow): DepartmentDto {
@@ -2648,5 +2714,495 @@ export class ProductionManagementRepository {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));
+  }
+
+  // Phase 5B — moodboard canvas ----------------------------------------------
+
+  async listMoodboards(
+    productionId: string,
+    options: MoodboardListOptions,
+  ): Promise<RepositoryPage<MoodboardDto>> {
+    let query = this.supabase
+      .from("moodboards")
+      .select("*", { count: "exact" })
+      .eq("production_id", productionId);
+
+    if (options.search) {
+      query = query.ilike("title", `%${escapeLikePattern(options.search)}%`);
+    }
+
+    const sort = options.sort ?? "updatedAt";
+    const sortColumn =
+      sort === "title"
+        ? "title"
+        : sort === "createdAt"
+          ? "created_at"
+          : "updated_at";
+    const { start, end } = pageRange(options.page, options.pageSize);
+    const { data, error, count } = await query
+      .order(sortColumn, { ascending: sort === "title" })
+      .order("id", { ascending: true })
+      .range(start, end);
+
+    assertDatabaseSuccess(error);
+    const rows = data ?? [];
+    const cardCounts = await this.countMoodboardCards(
+      productionId,
+      rows.map((row) => row.id),
+    );
+
+    return {
+      rows: rows.map((row) => toMoodboardDto(row, cardCounts.get(row.id) ?? 0)),
+      total: count ?? rows.length,
+    };
+  }
+
+  async findMoodboard(
+    productionId: string,
+    moodboardId: string,
+  ): Promise<MoodboardDto | null> {
+    const { data, error } = await this.supabase
+      .from("moodboards")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("id", moodboardId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    const cardCounts = await this.countMoodboardCards(productionId, [data.id]);
+    return toMoodboardDto(data, cardCounts.get(data.id) ?? 0);
+  }
+
+  async listMoodboardCards(
+    productionId: string,
+    moodboardId: string,
+  ): Promise<MoodboardCardDto[]> {
+    const { data, error } = await this.supabase
+      .from("moodboard_cards")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("moodboard_id", moodboardId)
+      .order("z_index", { ascending: true })
+      .order("id", { ascending: true });
+
+    assertDatabaseSuccess(error);
+    return this.toMoodboardCardDtos(data ?? []);
+  }
+
+  async findMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+  ): Promise<MoodboardCardDto | null> {
+    const { data, error } = await this.supabase
+      .from("moodboard_cards")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("moodboard_id", moodboardId)
+      .eq("id", cardId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    const [card] = await this.toMoodboardCardDtos([data]);
+    return card ?? null;
+  }
+
+  async createMoodboard(
+    productionId: string,
+    values: { title: string; description: string | null },
+  ): Promise<MoodboardDto | null> {
+    const args = {
+      target_production_id: productionId,
+      new_title: values.title,
+      new_description: values.description,
+    } as unknown as Database["public"]["Functions"]["create_moodboard"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("create_moodboard", args);
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findMoodboard(productionId, data.id);
+  }
+
+  async updateMoodboard(
+    productionId: string,
+    moodboardId: string,
+    values: { title: string; description: string | null },
+  ): Promise<MoodboardDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_moodboard_id: moodboardId,
+      new_title: values.title,
+      new_description: values.description,
+    } as unknown as Database["public"]["Functions"]["update_moodboard"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("update_moodboard", args);
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findMoodboard(productionId, data.id);
+  }
+
+  /**
+   * Deletes a board and removes the image objects of its cards. The cards
+   * cascade from the board, so their paths are read before the row
+   * disappears.
+   */
+  async deleteMoodboard(
+    productionId: string,
+    moodboardId: string,
+  ): Promise<string | null> {
+    const existing = await this.supabase
+      .from("moodboard_cards")
+      .select("image_path")
+      .eq("production_id", productionId)
+      .eq("moodboard_id", moodboardId)
+      .not("image_path", "is", null);
+
+    assertDatabaseSuccess(existing.error);
+
+    const { data, error } = await this.supabase.rpc("delete_moodboard", {
+      target_production_id: productionId,
+      target_moodboard_id: moodboardId,
+    });
+
+    assertDatabaseSuccess(error);
+
+    const imagePaths = (existing.data ?? [])
+      .map((card) => card.image_path)
+      .filter((path): path is string => typeof path === "string");
+    if (imagePaths.length > 0) {
+      const { error: removeError } = await this.supabase.storage
+        .from(MOODBOARD_IMAGE_BUCKET)
+        .remove(imagePaths);
+      if (removeError) {
+        console.error(
+          "The deleted moodboard images could not be removed.",
+          removeError,
+        );
+      }
+    }
+
+    return data;
+  }
+
+  async createMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    values: {
+      cardType: MoodboardCardDto["cardType"];
+      positionX: number;
+      positionY: number;
+      width: number;
+      height: number;
+      zIndex: number;
+      content: string | null;
+      colourValue: string | null;
+    },
+  ): Promise<MoodboardCardDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_moodboard_id: moodboardId,
+      new_card_type: values.cardType,
+      new_position_x: values.positionX,
+      new_position_y: values.positionY,
+      new_width: values.width,
+      new_height: values.height,
+      new_z_index: values.zIndex,
+      new_content: values.content,
+      new_colour_value: values.colourValue,
+    } as unknown as Database["public"]["Functions"]["create_moodboard_card"]["Args"];
+
+    const { data, error } = await this.supabase.rpc(
+      "create_moodboard_card",
+      args,
+    );
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findMoodboardCard(productionId, moodboardId, data.id);
+  }
+
+  async updateMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+    values: {
+      positionX: number | null;
+      positionY: number | null;
+      width: number | null;
+      height: number | null;
+      zIndex: number | null;
+      content: string | null;
+      colourValue: string | null;
+      expectedVersion: number | null;
+    },
+  ): Promise<MoodboardCardDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_moodboard_id: moodboardId,
+      target_card_id: cardId,
+      new_position_x: values.positionX,
+      new_position_y: values.positionY,
+      new_width: values.width,
+      new_height: values.height,
+      new_z_index: values.zIndex,
+      new_content: values.content,
+      new_colour_value: values.colourValue,
+      expected_version: values.expectedVersion,
+    } as unknown as Database["public"]["Functions"]["update_moodboard_card"]["Args"];
+
+    const { data, error } = await this.supabase.rpc(
+      "update_moodboard_card",
+      args,
+    );
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findMoodboardCard(productionId, moodboardId, data.id);
+  }
+
+  async moveMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+    values: {
+      positionX: number;
+      positionY: number;
+      zIndex: number | null;
+      expectedVersion: number | null;
+    },
+  ): Promise<MoodboardCardDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_moodboard_id: moodboardId,
+      target_card_id: cardId,
+      new_position_x: values.positionX,
+      new_position_y: values.positionY,
+      new_z_index: values.zIndex,
+      expected_version: values.expectedVersion,
+    } as unknown as Database["public"]["Functions"]["move_moodboard_card"]["Args"];
+
+    const { data, error } = await this.supabase.rpc(
+      "move_moodboard_card",
+      args,
+    );
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findMoodboardCard(productionId, moodboardId, data.id);
+  }
+
+  /**
+   * Deletes a card and removes its image object. The path is read before the
+   * row disappears, because the delete RPC does not return it.
+   */
+  async deleteMoodboardCard(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+  ): Promise<string | null> {
+    const existing = await this.supabase
+      .from("moodboard_cards")
+      .select("image_path")
+      .eq("production_id", productionId)
+      .eq("moodboard_id", moodboardId)
+      .eq("id", cardId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(existing.error);
+
+    const { data, error } = await this.supabase.rpc("delete_moodboard_card", {
+      target_production_id: productionId,
+      target_moodboard_id: moodboardId,
+      target_card_id: cardId,
+    });
+
+    assertDatabaseSuccess(error);
+
+    const imagePath = existing.data?.image_path ?? null;
+    if (imagePath) {
+      const { error: removeError } = await this.supabase.storage
+        .from(MOODBOARD_IMAGE_BUCKET)
+        .remove([imagePath]);
+      if (removeError) {
+        console.error(
+          "The deleted moodboard image could not be removed.",
+          removeError,
+        );
+      }
+    }
+
+    return data;
+  }
+
+  /**
+   * Uploads the image of an image card to the private bucket and records its
+   * metadata on the card. The previous object is removed once the new metadata
+   * is stored, and the new object is removed when the metadata cannot be
+   * written.
+   */
+  async uploadMoodboardCardImage(
+    productionId: string,
+    moodboardId: string,
+    cardId: string,
+    bytes: Uint8Array,
+    filename: string | null,
+    mimeType: MoodboardImageMimeType,
+  ): Promise<MoodboardCardDto | null> {
+    const existing = await this.supabase
+      .from("moodboard_cards")
+      .select("image_path")
+      .eq("production_id", productionId)
+      .eq("moodboard_id", moodboardId)
+      .eq("id", cardId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(existing.error);
+    if (!existing.data) {
+      throw new Error("Moodboard card was not found.");
+    }
+
+    const extension = moodboardImageExtension(mimeType);
+    const path = `${productionId}/${moodboardId}/${cardId}/${crypto.randomUUID()}.${extension}`;
+    const storage = this.supabase.storage.from(MOODBOARD_IMAGE_BUCKET);
+    const { error: uploadError } = await storage.upload(path, bytes, {
+      contentType: mimeType,
+      upsert: false,
+    });
+
+    if (uploadError) {
+      throw uploadError;
+    }
+
+    try {
+      const args = {
+        target_production_id: productionId,
+        target_moodboard_id: moodboardId,
+        target_card_id: cardId,
+        new_image_path: path,
+        new_image_filename: filename,
+        new_image_mime_type: mimeType,
+        new_image_size_bytes: bytes.byteLength,
+      } as unknown as Database["public"]["Functions"]["attach_moodboard_card_image"]["Args"];
+
+      const { data, error } = await this.supabase.rpc(
+        "attach_moodboard_card_image",
+        args,
+      );
+
+      assertDatabaseSuccess(error);
+      if (!data) {
+        throw new Error("attach_moodboard_card_image returned no record.");
+      }
+
+      if (existing.data.image_path && existing.data.image_path !== path) {
+        const { error: removeError } = await storage.remove([
+          existing.data.image_path,
+        ]);
+        if (removeError) {
+          console.error(
+            "The replaced moodboard image could not be removed.",
+            removeError,
+          );
+        }
+      }
+
+      return this.findMoodboardCard(productionId, moodboardId, cardId);
+    } catch (error) {
+      const { error: cleanupError } = await storage.remove([path]);
+      if (cleanupError) {
+        console.error(
+          "The uploaded moodboard image could not be removed.",
+          cleanupError,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Counts the cards of the given boards in one round trip, so the board list
+   * does not issue one count query per board.
+   */
+  private async countMoodboardCards(
+    productionId: string,
+    moodboardIds: string[],
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (moodboardIds.length === 0) {
+      return counts;
+    }
+
+    const { data, error } = await this.supabase
+      .from("moodboard_cards")
+      .select("moodboard_id")
+      .eq("production_id", productionId)
+      .in("moodboard_id", moodboardIds);
+
+    assertDatabaseSuccess(error);
+    for (const row of data ?? []) {
+      counts.set(row.moodboard_id, (counts.get(row.moodboard_id) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  /**
+   * Converts the card rows and attaches a short-lived signed URL to the cards
+   * that carry an image.
+   */
+  private async toMoodboardCardDtos(
+    rows: MoodboardCardRow[],
+  ): Promise<MoodboardCardDto[]> {
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const imageRows = rows.filter(
+      (row): row is MoodboardCardRow & { image_path: string } =>
+        row.image_path !== null,
+    );
+    const signedUrlByPath = new Map<string, string>();
+
+    if (imageRows.length > 0) {
+      const { data, error } = await this.supabase.storage
+        .from(MOODBOARD_IMAGE_BUCKET)
+        .createSignedUrls(
+          imageRows.map((row) => row.image_path),
+          MOODBOARD_IMAGE_URL_TTL_SECONDS,
+        );
+
+      if (error) {
+        throw error;
+      }
+      for (const signed of data ?? []) {
+        if (signed.path && signed.signedUrl) {
+          signedUrlByPath.set(signed.path, signed.signedUrl);
+        }
+      }
+    }
+
+    return rows.map((row) =>
+      toMoodboardCardDto(
+        row,
+        row.image_path ? (signedUrlByPath.get(row.image_path) ?? null) : null,
+      ),
+    );
   }
 }

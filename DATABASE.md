@@ -364,6 +364,50 @@ The claim references its department with a composite foreign key `(department_id
 
 `shots` also gains an `estimated_vfx_cost numeric(12,2)` column, nullable and zero or greater. It holds the VFX estimate for one shot and feeds the sandbox projection.
 
+## Phase 5B tables
+
+### `moodboards`
+
+| Column                     | Notes                                      |
+| -------------------------- | ------------------------------------------ |
+| `id`                       | UUID primary key                           |
+| `production_id`            | References `productions`, cascade delete   |
+| `title`                    | 2-120 characters after trimming            |
+| `description`              | Nullable, maximum 2,000 characters         |
+| `created_by`               | References `auth.users`, delete restricted |
+| `created_at`, `updated_at` | Timestamps                                 |
+
+A production can hold several boards: one per department, one per sequence, or one per look. `(id, production_id)` is unique so the cards can reference their board with a composite foreign key.
+
+### `moodboard_cards`
+
+| Column                     | Notes                                                        |
+| -------------------------- | ------------------------------------------------------------ |
+| `id`                       | UUID primary key                                             |
+| `moodboard_id`             | Composite reference to `moodboards`, cascade delete          |
+| `production_id`            | References `productions`, cascade delete                     |
+| `card_type`                | `moodboard_card_type`                                        |
+| `position_x`, `position_y` | `numeric(12,2)`, default `0`, between `-100000` and `100000` |
+| `width`, `height`          | `numeric(10,2)`, defaults `240` and `180`, greater than zero |
+| `z_index`                  | Integer layer, default `0`                                   |
+| `content`                  | Nullable, maximum 5,000 characters                           |
+| `image_path`               | Nullable storage object path                                 |
+| `image_filename`           | Nullable original filename                                   |
+| `image_mime_type`          | Nullable MIME type                                           |
+| `image_size_bytes`         | Nullable byte count                                          |
+| `colour_value`             | Nullable `^#[0-9A-Fa-f]{6}$`                                 |
+| `version`                  | Integer, default `1`, the optimistic-concurrency token       |
+| `created_by`               | References `auth.users`, delete restricted                   |
+| `created_at`, `updated_at` | Timestamps                                                   |
+
+The positions are **canvas units**, not pixels, so the same layout renders correctly at every zoom level. The server snaps a position to the shared eight-unit grid through `private.snap_to_moodboard_grid(value) = round(value / 8) * 8`, which mirrors `MOODBOARD_GRID_SIZE` in `@sampada/types`. The step is duplicated in the client and the database on purpose: the client snaps for a responsive drag, and the database snaps so the persisted layout is canonical no matter which client moved the card.
+
+The `version` column is the optimistic-concurrency token. Every update increments it, and an update that carries a stale `expected_version` raises `object_not_in_prerequisite_state` (`55000`), which the API maps to `409 CONFLICT`.
+
+A `TEXT` card always carries text, and a `COLOUR_SWATCH` card always carries a colour, enforced by check constraints. An `IMAGE` card may start without an image: the card is created first and the image is attached afterwards.
+
+Both tables use `private.set_moodboard_updated_at()`, which stamps `clock_timestamp()` rather than `now()`, because a moodboard card is updated by short, frequent drag requests and the timestamp must reflect the moment of the update rather than the moment the transaction began.
+
 ## Enums
 
 ### Phase 1
@@ -417,6 +461,10 @@ The claim references its department with a composite foreign key `(department_id
 
 `expense_claim_status`: `PENDING`, `APPROVED`, `REIMBURSED`, `REJECTED`
 
+### Phase 5B
+
+`moodboard_card_type`: `IMAGE`, `TEXT`, `COLOUR_SWATCH`
+
 ## Relationships and retention
 
 ```text
@@ -434,6 +482,7 @@ shots 1---* takes
 shots 1---* edit_entries *---1 takes
 productions 1---* production_budgets
 productions 1---* departments 1---* expense_claims
+productions 1---* moodboards 1---* moodboard_cards
 productions 1---* call_sheets
 call_sheets 1---* call_sheet_scenes *---1 scenes
 call_sheets 1---* call_sheet_crew *---1 crew_members
@@ -445,13 +494,13 @@ productions 1---* production_events (null on production deletion)
 - Auth/profile deletion cascades only for the profile.
 - Membership, invitation, domain creator, and selected participant references restrict destructive user deletion.
 - Production deletion cascades memberships, invitations, and Phase 2 operational rows.
-- A trigger removes operational rows in dependency order before a production is deleted: edit entries, then takes, then shots, then expense claims, then departments, then the production budget, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`) and satisfies the `expense_claims.department_id` restriction, which requires the claims to be removed before their departments.
+- A trigger removes operational rows in dependency order before a production is deleted: edit entries, then takes, then shots, then expense claims, then departments, then the production budget, then moodboard cards, then moodboards, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`) and satisfies the `expense_claims.department_id` restriction, which requires the claims to be removed before their departments.
 - Audit and event history is retained.
-- Storage objects are not garbage-collected by the production-delete trigger. A deleted production leaves its casting photos and expense receipts in their private buckets, unreachable because the storage policies resolve the production from the object path and the production no longer exists. Deleting a claim directly removes its receipt object.
+- Storage objects are not garbage-collected by the production-delete trigger. A deleted production leaves its casting photos, expense receipts, and moodboard images in their private buckets, unreachable because the storage policies resolve the production from the object path and the production no longer exists. Deleting a claim directly removes its receipt object, and deleting a card or a board removes the image objects of its cards.
 
 ## RLS
 
-RLS is enabled on every public application table, including all 11 Phase 2 tables, both Phase 3 tables, the Phase 4 cut list table, and the three Phase 5 tables.
+RLS is enabled on every public application table, including all 11 Phase 2 tables, both Phase 3 tables, the Phase 4 cut list table, the three Phase 5 tables, and the two Phase 5B tables.
 
 ### Phase 1
 
@@ -482,7 +531,11 @@ RLS is enabled on every public application table, including all 11 Phase 2 table
 - **Departments:** readable with `budgets.read` or with `expenses.submit`, so a crew member can pick the department to charge a claim to without gaining access to the budget figures.
 - **Expense claims:** readable by the callers who hold `expenses.review` and by the claimant of the claim. A `CREW_MEMBER` therefore sees only their own claims.
 
-All authenticated clients receive `SELECT` only on Phase 2, Phase 3, Phase 4, and Phase 5 tables. Direct insert/update/delete privileges are revoked.
+### Phase 5B
+
+- **Moodboards and moodboard cards:** readable with `moodboards.read`; every mutation goes through the Phase 5B RPCs.
+
+All authenticated clients receive `SELECT` only on Phase 2, Phase 3, Phase 4, Phase 5, and Phase 5B tables. Direct insert/update/delete privileges are revoked.
 
 ## Privileges and transactional RPCs
 
@@ -514,7 +567,14 @@ Phase 5 public wrappers:
 - departments: `create_department`, `update_department`, `delete_department`;
 - expense claims: `create_expense_claim`, `update_expense_claim`, `attach_expense_receipt`, `approve_expense_claim`, `reject_expense_claim`, `reimburse_expense_claim`, `delete_expense_claim`.
 
+Phase 5B public wrappers:
+
+- moodboards: `create_moodboard`, `update_moodboard`, `delete_moodboard`;
+- moodboard cards: `create_moodboard_card`, `update_moodboard_card`, `move_moodboard_card`, `attach_moodboard_card_image`, `delete_moodboard_card`.
+
 The Phase 5 delete RPCs return the deleted identifier as `uuid`. The expense-claim transition RPCs raise `object_not_in_prerequisite_state` (`55000`) when the claim is not in a status that allows the transition, so the API maps an invalid transition to `409 CONFLICT` rather than to a validation error. The same SQLSTATE is used for editing or deleting a claim that is no longer `PENDING`.
+
+The Phase 5B card RPCs raise the same `object_not_in_prerequisite_state` (`55000`) when `expected_version` does not match the stored `version`, so a stale move or edit is mapped to `409 CONFLICT`. The `move_moodboard_card` RPC writes only the position, the layer, and the version, so a drag never rewrites the content of a card; it still writes a `moodboard_card.updated` audit row.
 
 `approve_shot` derives the approver from `auth.uid()` (no caller-supplied user ID), requires `shots.approve`, requires the take to belong to the shot, marks the take final, sets `shooting_status` to `FINAL_OK`, and writes `shot.approved` audit/event rows. It is idempotent when the shot is already `FINAL_OK` with that final take. `create_take` accepts an optional `take_is_final` argument.
 
@@ -552,6 +612,11 @@ Phase 5 mutations write both rows through the same private audit writer:
 - `department.created`, `department.updated`, `department.deleted`;
 - `expense_claim.created`, `expense_claim.updated`, `expense_claim.receipt_updated`, `expense_claim.approved`, `expense_claim.rejected`, `expense_claim.reimbursed`, `expense_claim.deleted`.
 
+Phase 5B mutations write both rows through the same private audit writer:
+
+- `moodboard.created`, `moodboard.updated`, `moodboard.deleted`;
+- `moodboard_card.created`, `moodboard_card.updated`, `moodboard_card.image_updated`, `moodboard_card.deleted`.
+
 ## Storage
 
 The Phase 2 migration creates the private `casting-photos` Supabase Storage bucket:
@@ -570,13 +635,22 @@ The Phase 5 migration creates the private `expense-receipts` Supabase Storage bu
 - the insert policy requires `expenses.submit` on the production named by the first path segment;
 - the select, update, and delete policies require `expenses.review` on that production, or ownership of the claim named by the second path segment.
 
+The Phase 5B migration creates the private `moodboard-images` Supabase Storage bucket:
+
+- `public = false`;
+- 5 MiB file-size limit;
+- allowed MIME types: JPEG, PNG, WebP;
+- object paths are `{productionId}/{moodboardId}/{cardId}/{uuid}.{ext}`;
+- the insert policy requires `moodboards.manage` on the production named by the first path segment;
+- the select, update, and delete policies require `moodboards.read` on that production, resolved through `private.can_access_moodboard_storage`.
+
 PostgreSQL stores only the internal object path and metadata. The API creates signed URLs for authorized reads; signed URLs are short-lived and are not durable public URLs.
 
 Cloudflare R2 and Google Drive are not configured or implemented.
 
 ## Capability mapping
 
-`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Assigned-scope task and schedule capabilities are intentionally separate from broad reads. Phase 3 shooting capabilities are `shooting.read`, `shooting.manage`, and `shots.approve`; Phase 4 cut list capabilities are `edit.read` and `edit.manage`. Phase 5 capabilities are `budgets.read`, `budgets.manage`, `expenses.submit`, and `expenses.review`. The role matrix is documented in `ARCHITECTURE.md` and `SECURITY.md`.
+`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Assigned-scope task and schedule capabilities are intentionally separate from broad reads. Phase 3 shooting capabilities are `shooting.read`, `shooting.manage`, and `shots.approve`; Phase 4 cut list capabilities are `edit.read` and `edit.manage`. Phase 5 capabilities are `budgets.read`, `budgets.manage`, `expenses.submit`, and `expenses.review`. Phase 5B capabilities are `moodboards.read` and `moodboards.manage`; they already existed in the matrix, so Phase 5B did not change it. The role matrix is documented in `ARCHITECTURE.md` and `SECURITY.md`.
 
 The Phase 5 capability assignment is deliberately narrow:
 
@@ -589,6 +663,15 @@ The Phase 5 capability assignment is deliberately narrow:
 | every other role | no             | no               | no                | no                |
 
 `LINE_PRODUCER` additionally gained `shooting.read` in Phase 5, because the budget screen must list the shots of the production to attach a VFX estimate to, and the `shots` RLS policy requires `shooting.read`. No other role's shooting access changed.
+
+The Phase 5B capability assignment:
+
+| Role             | `moodboards.read` | `moodboards.manage` |
+| ---------------- | ----------------- | ------------------- |
+| `OWNER`          | yes               | yes                 |
+| `PRODUCER`       | yes               | yes                 |
+| `DIRECTOR`       | yes               | yes                 |
+| every other role | no                | no                  |
 
 ## Migrations
 
@@ -622,6 +705,10 @@ Migration files:
 19. `20261214090500_phase5_finance_rpcs.sql`
 20. `20261214091000_phase5_finance_grants.sql`
 21. `20261214092000_phase5_hosted_catchup.sql`
+22. `20261214100000_phase5_moodboard_workflow.sql`
+23. `20261214100500_phase5_moodboard_rpcs.sql`
+24. `20261214101000_phase5_moodboard_grants.sql`
+25. `20261214101500_phase5b_hosted_catchup.sql`
 
 The third migration supersedes earlier public function implementations with the final private/public transactional split. The fourth consolidates equivalent audit/event read policies without changing access semantics. The fifth adds Phase 2 tables, enums, indexes, constraints, capability/scope helpers, RPCs, RLS, audit/event writes, and the private casting-photo bucket.
 
@@ -638,6 +725,10 @@ The seventeenth migration is an idempotent catch-up for the hosted project. It r
 Migrations 18-20 add the Phase 5A finance workflow: the `production_budgets`, `departments`, and `expense_claims` tables with their enums, indexes, constraints, the production seeding trigger, and the extended production cleanup; the budget, department, and expense-claim RPCs; and the grants, RLS policies, the `department_budget_totals` view, the private `expense-receipts` bucket with its storage policies, and Realtime publication membership.
 
 The twenty-first migration is an idempotent catch-up for the hosted project. It replays the complete Phase 5A schema, RPCs, grants, storage policies, and capability matrix in one file, using the same `create or replace`/`create ... if not exists`/`drop ... if exists`/`revoke`/`grant`/guarded-`do` shape as the Phase 4 catch-up. All fifteen function bodies it replays are byte-identical to the corresponding definitions in migrations 18-19. It has been applied to the hosted project over the Postgres connection after a `pg_dump` schema-and-data backup.
+
+Migrations 22-24 add the Phase 5B moodboard canvas: the `moodboards` and `moodboard_cards` tables with the `moodboard_card_type` enum, indexes, constraints, the `clock_timestamp()` updated-at trigger, and the extended production cleanup; the board, card, move, and image-attachment RPCs with the grid-snap helper; and the grants, RLS policies, the private `moodboard-images` bucket with its storage policies, and Realtime publication membership.
+
+The twenty-fifth migration is an idempotent catch-up for the hosted project. It replays the complete Phase 5B schema, RPCs, grants, and storage policies in one file, using the same statement shapes as the Phase 5A catch-up. All twenty-two function bodies it replays are byte-identical to the corresponding definitions in migrations 22-24; `scripts/build-phase5b-hosted-catchup.py` generates the file and fails the build when a body drifts. It has been applied to the hosted project over the Postgres connection after a `pg_dump` schema-and-data backup.
 
 Migrations are append-only after they have been applied to a shared environment.
 
@@ -682,7 +773,7 @@ pnpm db:test
 - production cleanup deletes edit entries before takes and shots;
 - `edit_entries` is a member of the `supabase_realtime` publication.
 
-The local `pnpm db:test` run covers all five files with 251 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3, Phase 4, and Phase 5 files run with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
+The local `pnpm db:test` run covers all six files with 303 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3, Phase 4, Phase 5, and Phase 5B files run with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
 
 `supabase/tests/phase5_finance_workflow.test.sql` uses pgTAP and verifies:
 
@@ -697,11 +788,24 @@ The local `pnpm db:test` run covers all five files with 251 pgTAP assertions. Co
 - production cleanup deletes expense claims before departments;
 - the three Phase 5 tables are members of the `supabase_realtime` publication.
 
+`supabase/tests/phase5_moodboard_workflow.test.sql` uses pgTAP and verifies:
+
+- the `moodboards` and `moodboard_cards` schemas, the `moodboard_card_type` enum, uniqueness, and check constraints;
+- public wrappers are `security invoker`, private implementations are `security definer`, and both use a fixed empty `search_path`;
+- direct authenticated writes are denied while `SELECT` is granted;
+- capability gates for `moodboards.read` and `moodboards.manage` across owner/producer/director/crew roles;
+- board and card CRUD, complete-replacement updates, and cross-production reference rejection;
+- the grid snap rounds a position to the shared eight-unit step;
+- the move path writes only the position, the layer, and the version, and the stale `expected_version` raises the `55000` state conflict;
+- the image attachment metadata and the private `moodboard-images` bucket controls;
+- production cleanup deletes moodboard cards before their boards;
+- the two Phase 5B tables are members of the `supabase_realtime` publication.
+
 ## Current limitations
 
 - The local database is fully migrated and tested. The hosted project received `20261213093000_phase3_hosted_catchup.sql` and `20261213100000_phase3_private_grants.sql` over the Postgres connection after a `pg_dump` schema-and-data backup, and its Phase 3 contract was verified in place (RPC signatures, security attributes, execute grants, approval idempotency, cleanup consolidation, and a rolled-back CRUD/authorization round trip). The hosted path was then exercised over HTTP — hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes — and every verification record was deleted afterwards, so hosted operational row counts are unchanged. The append-only audit trail keeps the verification rows by design, with `production_id` set to `NULL` for the deleted verification productions. Phase 4 was applied the same way: `20261213120000_phase4_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` backup, the Phase 4 contract was verified in place (enum, table, RLS policy, Realtime membership, RPC wrappers, execute grants, capability matrix, and cleanup order), and the hosted HTTP path was exercised for cut list creation, duplicate rejection, listing, filtering, update, CSV/EDL summaries, and deletion before the verification records were removed. The hosted database is not managed by the Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL and recorded here.
-- `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, and `expense_claims` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet.
+- `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, and `moodboard_cards` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet.
 - Clip filenames are recorded metadata only; no media files are uploaded or stored.
-- Casting photos and expense receipts use local Supabase Storage only; R2 and Google Drive remain deferred.
+- Casting photos, expense receipts, and moodboard images use local Supabase Storage only; R2 and Google Drive remain deferred.
 - The database role/capability matrix and TypeScript map must be updated together.
-- Storage objects are not garbage-collected when a production is deleted. The objects stay in their private buckets but are unreachable, because the storage policies resolve the production from the object path and the production no longer exists. Deleting an expense claim directly removes its receipt object.
+- Storage objects are not garbage-collected when a production is deleted. The objects stay in their private buckets but are unreachable, because the storage policies resolve the production from the object path and the production no longer exists. Deleting an expense claim directly removes its receipt object, and deleting a moodboard card or board removes the image objects of its cards.

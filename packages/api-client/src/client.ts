@@ -4,6 +4,7 @@ import type {
   CrewMemberListQuery,
   EditEntryListQuery,
   ExpenseClaimListQuery,
+  MoodboardListQuery,
   SceneListQuery,
   ShotListQuery,
   TakeListQuery,
@@ -815,6 +816,89 @@ export function createSampadaClient(options: SampadaClientOptions) {
         request<ApiSchemas["ExpenseClaimSuccess"]["data"]>(
           `/productions/${encodeURIComponent(productionId)}/expenses/${encodeURIComponent(expenseId)}/reimburse`,
           { method: "POST", body: input },
+        ),
+    },
+
+    moodboards: {
+      list: (productionId: string, query: MoodboardListQuery = {}) =>
+        request<ApiSchemas["MoodboardListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["MoodboardCreate"]) =>
+        request<ApiSchemas["MoodboardSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, moodboardId: string) =>
+        request<ApiSchemas["MoodboardDetailSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards/${encodeURIComponent(moodboardId)}`,
+        ),
+      update: (
+        productionId: string,
+        moodboardId: string,
+        input: ApiSchemas["MoodboardUpdate"],
+      ) =>
+        request<ApiSchemas["MoodboardSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards/${encodeURIComponent(moodboardId)}`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, moodboardId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards/${encodeURIComponent(moodboardId)}`,
+          { method: "DELETE" },
+        ),
+      listCards: (productionId: string, moodboardId: string) =>
+        request<ApiSchemas["MoodboardCardListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards/${encodeURIComponent(moodboardId)}/cards`,
+        ),
+      createCard: (
+        productionId: string,
+        moodboardId: string,
+        input: ApiSchemas["MoodboardCardCreate"],
+      ) =>
+        request<ApiSchemas["MoodboardCardSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards/${encodeURIComponent(moodboardId)}/cards`,
+          { method: "POST", body: input },
+        ),
+      updateCard: (
+        productionId: string,
+        moodboardId: string,
+        cardId: string,
+        input: ApiSchemas["MoodboardCardUpdate"],
+      ) =>
+        request<ApiSchemas["MoodboardCardSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards/${encodeURIComponent(moodboardId)}/cards/${encodeURIComponent(cardId)}`,
+          { method: "PATCH", body: input },
+        ),
+      moveCard: (
+        productionId: string,
+        moodboardId: string,
+        cardId: string,
+        input: ApiSchemas["MoodboardCardMove"],
+      ) =>
+        request<ApiSchemas["MoodboardCardSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards/${encodeURIComponent(moodboardId)}/cards/${encodeURIComponent(cardId)}/move`,
+          { method: "POST", body: input },
+        ),
+      removeCard: (productionId: string, moodboardId: string, cardId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards/${encodeURIComponent(moodboardId)}/cards/${encodeURIComponent(cardId)}`,
+          { method: "DELETE" },
+        ),
+      uploadCardImage: (
+        productionId: string,
+        moodboardId: string,
+        cardId: string,
+        file: ApiFile,
+        fileName?: string,
+      ) =>
+        request<ApiSchemas["MoodboardCardSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/moodboards/${encodeURIComponent(moodboardId)}/cards/${encodeURIComponent(cardId)}/image`,
+          {
+            method: "POST",
+            body: createFileFormData(file, fileName ?? "moodboard-image"),
+          },
         ),
     },
 

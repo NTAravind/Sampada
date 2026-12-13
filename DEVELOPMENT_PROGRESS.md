@@ -4,7 +4,7 @@ Last updated: 2026-12-14
 
 ## Current phase
 
-**Phase 5 — Finance and creative. Phase 5A (finance and budgets) is implemented and verified; Phase 5B (moodboard canvas) is the next implementation task.**
+**Phase 5 — Finance and creative. Phase 5A (finance and budgets) and Phase 5B (moodboard canvas) are implemented and verified; Phase 6 (channels, messages, and notifications) is the next implementation task.**
 
 The implemented Phase 5A scope is:
 
@@ -17,7 +17,21 @@ The implemented Phase 5A scope is:
 
 Phase 5A is an estimate sandbox, not an accounting ledger: nothing is posted to a bank, no invoice is issued, and no money moves. The departmental budgets track approved and reimbursed claims.
 
-Phase 1, Phase 2, Phase 3, and Phase 4 remain fully implemented as described below.
+The implemented Phase 5B scope is:
+
+- `moodboards` scoped by `production_id`, with a title, a description, and a card count;
+- `moodboard_cards` scoped by `production_id`, with an `IMAGE`/`TEXT`/`COLOUR_SWATCH` type, a position, a size, a layer, the content, the image metadata, a colour, and a `version`;
+- an infinite canvas: a position is stored in canvas units rather than pixels, so the same layout renders correctly at every zoom level;
+- a shared snap-to-grid step of 8 canvas units, mirrored in `MOODBOARD_GRID_SIZE` and in `private.snap_to_moodboard_grid`, so the client and the database agree on where a card lands;
+- pan and zoom between 55% and 150%, drag-to-move, and keyboard nudging;
+- optimistic concurrency through the per-card `version`: a move or an edit that carries a stale `expected_version` is rejected with `409 CONFLICT`;
+- a dedicated drag RPC that writes only the position, the layer, and the version, so a drag never rewrites the content of a card;
+- private moodboard images in the `moodboard-images` bucket, served through short-lived signed URLs;
+- capability-gated RPCs, `/api/v1` routes, shared typed-client methods, OpenAPI schemas, and web/mobile moodboard screens.
+
+Phase 5B does **not** add realtime collaboration or live cursors: the board is refreshed on demand, and the version column only protects against silent overwrites.
+
+Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B remain fully implemented as described below.
 
 ## Implemented modules
 
@@ -205,12 +219,82 @@ Phase 1, Phase 2, Phase 3, and Phase 4 remain fully implemented as described bel
 - Exercised the hosted HTTP path end to end: hosted Auth sign-in, production/scene/shot creation, the budget overview, a cap update, a shot VFX estimate, the projection, department creation, an expense claim, a private receipt upload with a signed URL, approve, reimburse, the invalid-transition conflict, the departmental spend projection, and the production cleanup.
 - Removed every verification record afterwards. Hosted operational counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `expense_claims=0`, `receipt objects=0`).
 
+### Phase 5B — Database and authorization
+
+- Added the `moodboards` table with a title, a nullable description, a creator, and a `(id, production_id)` unique key for the composite foreign key.
+- Added the `moodboard_cards` table with a composite `(moodboard_id, production_id)` reference to `moodboards` (`ON DELETE CASCADE`), the card type, the position and the size in canvas units, the layer, the content, the image metadata, the colour, and the `version`.
+- Added the `moodboard_card_type` enum (`IMAGE`, `TEXT`, `COLOUR_SWATCH`).
+- The position is stored in **canvas units**, not pixels, so the same layout renders correctly at every zoom level. The server snaps a position to the shared eight-unit grid through `private.snap_to_moodboard_grid(value) = round(value / 8) * 8`, which mirrors `MOODBOARD_GRID_SIZE` in `@sampada/types`. The step is duplicated on purpose: the client snaps for a responsive drag, the database snaps for canonical storage.
+- The `version` column is the optimistic-concurrency token. Every update increments it, and an update that carries a stale `expected_version` raises `object_not_in_prerequisite_state` (`55000`), which the API maps to `409 CONFLICT`. The same SQLSTATE the expense-claim state machine uses, so the API needed no new error mapping.
+- Added `private.set_moodboard_updated_at()`, which stamps `clock_timestamp()` rather than `now()`, because a moodboard card is updated by short, frequent drag requests and the timestamp must reflect the moment of the update.
+- Extended the single production-delete cleanup path to remove moodboard cards, then moodboards.
+- Added public `security invoker` wrappers over private `security definer` implementations for `create_moodboard`, `update_moodboard`, `delete_moodboard`, `create_moodboard_card`, `update_moodboard_card`, `move_moodboard_card`, `attach_moodboard_card_image`, and `delete_moodboard_card`, each with a fixed empty `search_path`.
+- `move_moodboard_card` writes only the position, the layer, and the version, so a drag never rewrites the content of a card; it still writes a `moodboard_card.updated` audit row.
+- Granted `SELECT` only on the two Phase 5B tables, with RLS policies that read the `moodboards.read` capability; direct writes stay revoked.
+- The Phase 5B capabilities (`moodboards.read`, `moodboards.manage`) already existed in the Phase 1 matrix, so **no capability-matrix change was needed**. `OWNER`, `PRODUCER`, and `DIRECTOR` hold them.
+- Added the private `moodboard-images` Supabase Storage bucket (5 MiB; JPEG, PNG, WebP) with object paths `{productionId}/{moodboardId}/{cardId}/{uuid}.{ext}` and four production-scoped storage policies that resolve the production from the first path segment.
+- Added the two Phase 5B tables to the `supabase_realtime` publication.
+- Added `20261214101500_phase5b_hosted_catchup.sql`, an idempotent replay of the whole Phase 5B delta for the hosted project. All twenty-two function bodies it replays are byte-identical to the corresponding definitions in the Phase 5B migrations; `scripts/build-phase5b-hosted-catchup.py` generates the file and fails when a body drifts.
+
+### Phase 5B — API and shared client
+
+- Added moodboard list/create/get/update/delete routes under `/api/v1/productions/{productionId}/moodboards`.
+- Added card list/create/update/delete routes under `/moodboards/{moodboardId}/cards`, the `/cards/{cardId}/move` drag route, and the multipart `/cards/{cardId}/image` upload route.
+- Added `moodboardCreateSchema`, `moodboardUpdateSchema`, `moodboardCardCreateSchema`, `moodboardCardUpdateSchema`, `moodboardCardMoveSchema`, and `moodboardListQuerySchema` to `@sampada/validators`.
+- Added the `Moodboards` tag, the Phase 5B path items, and the `Moodboard`/`MoodboardCard` schemas to `docs/openapi.yaml`; regenerated `packages/api-client/src/generated/openapi.ts`.
+- Added the `moodboards` resource group to `@sampada/api-client`, including the `uploadCardImage` multipart helper.
+- Added rate limits (60 create/delete, 120 update per user per minute; 240 card writes, 600 moves, 30 image uploads) to every Phase 5B mutating route.
+
+### Phase 5B — Web and mobile clients
+
+- Added the web **Moodboards** screen at `/productions/{productionId}/moodboards`: the board list, the board form, the infinite canvas, the card form, and the card inspector.
+- The canvas pans by dragging the background, zooms between 55% and 150% with the scroll wheel or the zoom buttons, moves a card by dragging it, and nudges the selected card with the arrow keys. Every position is snapped to the eight-unit grid.
+- A drag is committed once, when the pointer is released, and it sends the card's `version` as the `expectedVersion`, so a concurrent edit is reported as a conflict rather than silently overwritten.
+- Registered the `moodboards.read` navigation item and the `moodboards.manage` action gating in the web production shell.
+- Added the mobile **Moodboards** resource: the board list, the board form, the canvas viewport with zoom controls, and the card list with the card form.
+- Added `moodboard-payloads.ts` with unit tests so the web and mobile clients build the same moodboard payloads, and `moodboardCreatePayload`/`moodboardCardCreatePayload`/`moodboardCardUpdatePayload` helpers in the shared mobile form module.
+
+### Phase 5B — Tests
+
+- Added 52 pgTAP assertions in `supabase/tests/phase5_moodboard_workflow.test.sql` covering the schema and enum, the wrapper security attributes, direct-write denial, the capability gates across owner/producer/director/crew roles, board and card CRUD, the grid snap, the stale-version conflict, the image metadata and storage controls, the cleanup order, and publication membership.
+- Added 11 Phase 5B API integration tests covering isolation, board and card CRUD, the grid-snapped move, the stale-version conflict, the private image upload, and deletion.
+- Added unit tests for the moodboard payload builders, the shared grid snap, the zoom clamp, the moodboard service capability gates and partial-update merging, the card defaults, the drag path, and the image cleanup on card and board deletion.
+
+### Phase 5B — Deployment
+
+- Applied `20261214101500_phase5b_hosted_catchup.sql` to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection, in a single transaction, after a `pg_dump` schema-and-data backup.
+- Verified the hosted Phase 5B contract in place: the two tables and the enum, RLS enabled with two policies, the private `moodboard-images` bucket and its four storage policies, eight public wrappers over eight private implementations, the execute grants, the Realtime publication membership, the grid-snap helper, and the extended production cleanup.
+- Exercised the hosted HTTP path end to end: hosted Auth sign-in, board creation, the board list, a text card, a colour-swatch card, the board detail, a grid-snapped move, the stale-version conflict, a card edit, a private image upload with a signed URL, the audit trail, and the cleanup.
+- Removed every verification record afterwards, including the orphaned image object and the temporary Auth users. Hosted operational counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `moodboards=0`, `moodboard_cards=0`, `moodboard image objects=0`).
+
 ### Documentation
 
-- Updated `README.md`, `ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `SECURITY.md`, `DEVELOPMENT.md`, and `DEVELOPMENT_PROGRESS.md` for the actual Phase 2, Phase 3, and Phase 4 implementations.
+- Updated `README.md`, `ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `SECURITY.md`, `DEVELOPMENT.md`, and `DEVELOPMENT_PROGRESS.md` for the actual Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B implementations.
 - Added the tracked `.env.example` with placeholders only.
 
 ## Verification record
+
+The following local checks were run during the Phase 5B implementation and documentation verification pass:
+
+| Check                          | Result                                                                                                                                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm typecheck`               | Passed; 6 workspace typecheck tasks successful                                                                                                                   |
+| `pnpm lint`                    | Passed; all workspace lint tasks successful with zero warnings                                                                                                   |
+| `pnpm test`                    | Passed; 12 web unit test files, 102 tests                                                                                                                        |
+| `pnpm test:integration`        | Passed; 6 integration files, 47 tests against local Supabase Auth and the route handlers (`.env.integration.local`)                                              |
+| `pnpm db:test`                 | Passed; 6 pgTAP files, 303 assertions total                                                                                                                      |
+| `pnpm build`                   | Passed; Next.js production build (including `/productions/[productionId]/moodboards`) and Expo web export                                                        |
+| `pnpm format:check`            | Passed; all matched files use Prettier code style                                                                                                                |
+| `supabase db lint --local`     | Passed with one pre-existing Phase 2 warning (`private.update_casting_actor_photo` never reads `existing_actor`); no Phase 5B finding                            |
+| `supabase db advisors --local` | Passed; no local issues reported                                                                                                                                 |
+| `git diff --check`             | Passed                                                                                                                                                           |
+| Secret scan                    | Passed; no credential material in the Phase 5B diff                                                                                                              |
+| Generated artifacts            | Passed; `pnpm openapi:generate` and `pnpm db:types` reproduce the committed files byte for byte                                                                  |
+| Hosted Phase 5B migration      | Applied to `musvexzjhqhbjvanpaus` over the Postgres connection after a `pg_dump` schema-and-data backup; verified in place with a CRUD and capability round trip |
+| `pnpm test:e2e`                | Passed; 10 Playwright browser tests against the local stack and a production build of the web app                                                                |
+| Hosted HTTP smoke test         | Passed; hosted Auth sign-in → hosted PostgREST → `/api/v1` production, board, card, move, conflict, image upload, audit trail, and cleanup                       |
+
+The Phase 5B hosted verification confirmed, against the live hosted database: the two Phase 5B tables and the `moodboard_card_type` enum, RLS enabled with two policies, the private `moodboard-images` bucket and its four storage policies, eight public `security invoker` wrappers over eight private `security definer` implementations with `search_path = ''`, `EXECUTE` granted to `authenticated` on both layers, the `private.can_access_moodboard_storage` helper granted to `authenticated`, Realtime publication membership for both tables, the grid-snap helper (`round(value / 8) * 8`), and the extended production cleanup removing moodboard cards before their boards. The hosted HTTP smoke test then exercised the full hosted path with a production build of `apps/web` started against the hosted project: hosted Auth sign-in (`POST /auth/v1/token`), the `/api/v1` routes for production, board creation, the board list, a text card, a colour-swatch card, the board detail, a grid-snapped move (`101 → 104`, `202 → 200`), the stale-version conflict (`409 CONFLICT`), a card update, a private image upload that returned a signed URL, a refused public object fetch, the audit trail (`moodboard.created`, `moodboard_card.created`, `moodboard_card.updated`, `moodboard_card.image_updated`), and the cleanup. Every verification record was removed afterwards, including the orphaned image object and the temporary Auth users, so hosted operational row counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `moodboards=0`, `moodboard_cards=0`, `moodboard image objects=0`).
 
 The following local checks were run during the Phase 5A implementation and documentation verification pass:
 
@@ -272,22 +356,25 @@ Hosted advisors were also read for project `musvexzjhqhbjvanpaus`: security show
 
 ## Client/UI status
 
-| Surface                                    | Implemented                                                                        | Verification / implementation status                                                                                   |
-| ------------------------------------------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Phase 1 web workflows                      | Sign-in, productions, members, roles, invitations                                  | Browser E2E covers sign-up and production creation; member and invitation flows are untested                           |
-| Phase 1 mobile workflows                   | Sign-in, secure session, production selection                                      | Code-level checks only; native-device behavior was not run                                                             |
-| Phase 2 backend/API/database/client        | Database, API, service/repository, and shared client                               | Local unit, integration, database, type, lint, and build checks; hosted Phase 3 contract verified in place             |
-| Phase 2 web management screens             | Role-aware shell and CRUD flows for all Phase 2 resources                          | Browser E2E covers crew and task creation; typecheck, lint, and build pass                                             |
-| Phase 2 mobile management screens          | Production hub and list/create/edit/delete resource flows                          | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                          |
-| Phase 3 backend/API/database/client        | Shots/takes/approval database, API, service/repository, and client                 | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified           |
-| Phase 3 web shooting screen                | Shot list/filter/form, take panel, approval action                                 | Browser E2E covers shot creation, take recording, approval, and status filtering                                       |
-| Phase 3 mobile shooting screen             | Shot list/form, nested takes, approval action                                      | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                          |
-| Phase 4 backend/API/database/client        | Cut list database, API, service/repository, summaries, and client                  | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified           |
-| Phase 4 web cut list screen                | Entry list/filter/form, status edits, deletion                                     | Browser E2E covers entry creation, status update, status filtering, and deletion                                       |
-| Phase 4 mobile cut list screen             | Entry list/form and entry CRUD                                                     | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                          |
-| Phase 5A backend/API/database/client       | Budget/department/expense database, API, service/repository, and client            | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified           |
-| Phase 5A web budget and expense screens    | VFX sandbox, shot estimates, departmental budgets, claim lifecycle, receipt upload | Browser E2E covers the projection, the cap update, the shot estimate, the departmental budget, and the claim lifecycle |
-| Phase 5A mobile budget and expense screens | Sandbox summary, department/estimate/claim cards                                   | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                          |
+| Surface                                    | Implemented                                                                        | Verification / implementation status                                                                                            |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 1 web workflows                      | Sign-in, productions, members, roles, invitations                                  | Browser E2E covers sign-up and production creation; member and invitation flows are untested                                    |
+| Phase 1 mobile workflows                   | Sign-in, secure session, production selection                                      | Code-level checks only; native-device behavior was not run                                                                      |
+| Phase 2 backend/API/database/client        | Database, API, service/repository, and shared client                               | Local unit, integration, database, type, lint, and build checks; hosted Phase 3 contract verified in place                      |
+| Phase 2 web management screens             | Role-aware shell and CRUD flows for all Phase 2 resources                          | Browser E2E covers crew and task creation; typecheck, lint, and build pass                                                      |
+| Phase 2 mobile management screens          | Production hub and list/create/edit/delete resource flows                          | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
+| Phase 3 backend/API/database/client        | Shots/takes/approval database, API, service/repository, and client                 | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                    |
+| Phase 3 web shooting screen                | Shot list/filter/form, take panel, approval action                                 | Browser E2E covers shot creation, take recording, approval, and status filtering                                                |
+| Phase 3 mobile shooting screen             | Shot list/form, nested takes, approval action                                      | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
+| Phase 4 backend/API/database/client        | Cut list database, API, service/repository, summaries, and client                  | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                    |
+| Phase 4 web cut list screen                | Entry list/filter/form, status edits, deletion                                     | Browser E2E covers entry creation, status update, status filtering, and deletion                                                |
+| Phase 4 mobile cut list screen             | Entry list/form and entry CRUD                                                     | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
+| Phase 5A backend/API/database/client       | Budget/department/expense database, API, service/repository, and client            | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                    |
+| Phase 5A web budget and expense screens    | VFX sandbox, shot estimates, departmental budgets, claim lifecycle, receipt upload | Browser E2E covers the projection, the cap update, the shot estimate, the departmental budget, and the claim lifecycle          |
+| Phase 5A mobile budget and expense screens | Sandbox summary, department/estimate/claim cards                                   | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
+| Phase 5B backend/API/database/client       | Moodboard/card database, API, service/repository, and client                       | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                    |
+| Phase 5B web moodboard screen              | Board list, infinite canvas, pan/zoom, drag, card form, and card inspector         | Browser E2E covers board and card creation, a persisted drag, the colour-swatch edit, the card deletion, and the board deletion |
+| Phase 5B mobile moodboard screen           | Board list, board form, canvas viewport with zoom, card list, and card form        | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
 
 Both clients invoke the same `@sampada/api-client` methods. The web client supports full nested call-sheet relationship editing; the compact mobile forms expose core call-sheet fields and copy/duplicate existing call sheets. The mobile shot form resolves a scene by typing its scene number because no picker component exists.
 
@@ -378,35 +465,61 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 - [ ] Native-device behavior is verified.
 - [ ] Transactional invitation email is configured and verified.
 
+### Phase 5B backend/API
+
+- [x] Moodboards support CRUD with production isolation.
+- [x] Cards support CRUD with production isolation and a composite reference to their board.
+- [x] A card type is one of `IMAGE`, `TEXT`, or `COLOUR_SWATCH`, with the matching content constraints.
+- [x] A position is stored in canvas units and snapped to the shared eight-unit grid by the database.
+- [x] A move writes only the position, the layer, and the version, so a drag never rewrites the card content.
+- [x] A stale `expectedVersion` returns `409 CONFLICT` instead of silently overwriting a concurrent change.
+- [x] Reads require `moodboards.read` and writes require `moodboards.manage`.
+- [x] Images are stored privately and served through short-lived signed URLs.
+- [x] Moodboard mutations are transactional and audited (`moodboard.*`, `moodboard_card.*` actions).
+- [x] The OpenAPI contract, generated types, and shared client cover the Phase 5B routes.
+- [x] Web and mobile expose the moodboards through the shared client.
+
+### Phase 5B UI and deployment
+
+- [x] The web moodboard screen implements the board list, the board form, the canvas, the card form, and the card inspector.
+- [x] The canvas pans, zooms between 55% and 150%, drags cards on the grid, and nudges the selected card with the arrow keys.
+- [x] The mobile moodboard resource implements the board list, the board form, the canvas viewport, and the card CRUD flows.
+- [x] Browser E2E covers the Phase 1-5B web workflows.
+- [x] Hosted Phase 5B catch-up SQL is applied and the hosted database contract is verified.
+- [x] Hosted Auth and API flows are verified end to end over HTTP for the moodboard workflow, with cleanup.
+- [ ] Native-device behavior is verified.
+- [ ] Transactional invitation email is configured and verified.
+
 ## Pending work
 
 ### Next client task
 
-1. Implement Phase 5B — the moodboard canvas: `moodboards`/`moodboard_cards` tables, pan/zoom (55–150%), drag, snap-to-grid, image/text/colour-swatch cards, and a persisted layout.
+1. Implement Phase 6 — channels, messages, threads, notifications, and Expo push notifications, with Realtime subscriptions for the published production tables.
 2. Extend the browser suite to casting photo upload, call-sheet duplication, and invitation acceptance.
 3. Verify the mobile flows on a physical iOS and Android device.
 4. Add richer mobile relationship pickers and native casting-photo selection when those platform interactions are validated on-device.
 
 ### Later phases
 
-- Phase 5B: moodboard canvas.
-- Phase 6: channels, messages, threads, notifications, Expo push notifications (and Realtime subscriptions for `shots`/`takes`/`edit_entries`/`expense_claims`).
+- Phase 6: channels, messages, threads, notifications, Expo push notifications (and Realtime subscriptions for `shots`/`takes`/`edit_entries`/`expense_claims`/`moodboards`/`moodboard_cards`).
 - Phase 7: storage abstraction, R2, Google Drive, and general signed upload/download workflows.
 - Phase 8: production security/performance review, monitoring, backup/recovery, deployment.
 
 ## Known issues and limitations
 
 1. **Invitation email is not implemented.** No email provider credentials or selected provider are configured. The authorized inviter receives the token and acceptance URL directly. This is intentionally documented, not presented as email delivery.
-2. **The hosted project is not CLI-managed.** `20261213093000_phase3_hosted_catchup.sql`, `20261213100000_phase3_private_grants.sql`, `20261213120000_phase4_hosted_catchup.sql`, and `20261214092000_phase5_hosted_catchup.sql` were applied to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection after a `pg_dump` schema-and-data backup, and the hosted database contract was verified in place (signatures, `security invoker`/`security definer` split, execute grants, capability matrix, and a CRUD plus capability-denial round trip). The hosted project has no Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL rather than `supabase db push`. The hosted publishable key in `apps/web/.env.local` was stale (auth requests returned `401 Invalid API key`) and was replaced with the currently enabled key.
+2. **The hosted project is not CLI-managed.** `20261213093000_phase3_hosted_catchup.sql`, `20261213100000_phase3_private_grants.sql`, `20261213120000_phase4_hosted_catchup.sql`, `20261214092000_phase5_hosted_catchup.sql`, and `20261214101500_phase5b_hosted_catchup.sql` were applied to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection after a `pg_dump` schema-and-data backup, and the hosted database contract was verified in place (signatures, `security invoker`/`security definer` split, execute grants, capability matrix, and a CRUD plus capability-denial round trip). The hosted project has no Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL rather than `supabase db push`. The hosted publishable key in `apps/web/.env.local` was stale (auth requests returned `401 Invalid API key`) and was replaced with the currently enabled key.
 3. **Rate limiting is process-local.** It is not suitable as a distributed production limiter without shared storage.
-4. **Browser E2E is limited to the core workflows.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the editorial cut list, and the Phase 5A budget and expense flows. Casting photo upload, call-sheet duplication, invitation acceptance, and mobile flows are not covered by browser tests yet.
+4. **Browser E2E is limited to the core workflows.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the editorial cut list, the Phase 5A budget and expense flows, and the Phase 5B moodboard flows. Casting photo upload, call-sheet duplication, invitation acceptance, and mobile flows are not covered by browser tests yet.
 5. **No native-device test run was performed.** Mobile typecheck, lint, unit checks, and Expo web export are not native-device verification.
-6. **Browser coverage is partial and native-device behavior is unverified.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the cut list, and the finance workflow. Casting photo upload, call-sheet duplication, invitation acceptance, and all native-device flows remain untested.
-7. **External media providers are deferred.** Casting photos and expense receipts use private Supabase Storage; R2 and Google Drive are not configured or implemented. Shot clip filenames are metadata only.
-8. **No Realtime client subscriptions.** `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, and `production_events` are published, but no application code subscribes yet.
+6. **Browser coverage is partial and native-device behavior is unverified.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the cut list, the finance workflow, and the moodboard workflow. Casting photo upload, call-sheet duplication, invitation acceptance, and all native-device flows remain untested.
+7. **External media providers are deferred.** Casting photos, expense receipts, and moodboard images use private Supabase Storage; R2 and Google Drive are not configured or implemented. Shot clip filenames are metadata only.
+8. **No Realtime client subscriptions.** `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, `moodboard_cards`, and `production_events` are published, but no application code subscribes yet.
 9. **Hosted Auth hardening is untouched.** Leaked-password protection is disabled on the hosted project; enabling it is a dashboard setting, not a repository change.
-10. **Deleting a production does not delete its storage objects.** The casting photos and expense receipts stay in their private buckets, unreachable because the storage policies resolve the production from the object path and the production no longer exists, but they are still billed storage. Deleting an expense claim does remove its receipt. The same gap already existed for casting photos in Phase 2; fixing it for both buckets requires an app-level or service-role cleanup path that does not exist yet.
+10. **Deleting a production does not delete its storage objects.** The casting photos, expense receipts, and moodboard images stay in their private buckets, unreachable because the storage policies resolve the production from the object path and the production no longer exists, but they are still billed storage. Deleting an expense claim does remove its receipt, and deleting a moodboard card or board removes the image objects of its cards. The same gap already existed for casting photos in Phase 2; fixing it for every bucket requires an app-level or service-role cleanup path that does not exist yet.
 11. **The VFX sandbox is an estimate sandbox, not an accounting ledger.** It projects persisted per-shot estimates against a cap. It does not book, post, or settle money, and it has no notion of invoices, vendors, or payment runs.
+12. **The moodboard canvas is not realtime collaborative.** The board is refreshed on demand. The per-card `version` protects against silent overwrites, but there are no live cursors, no presence, and no server push of layout changes.
+13. **The moodboard grid step is duplicated on purpose.** `MOODBOARD_GRID_SIZE` in `@sampada/types` and `private.snap_to_moodboard_grid` in PostgreSQL must stay in sync; the client snaps for a responsive drag and the database snaps for canonical storage. `scripts/build-phase5b-hosted-catchup.py` fails when the hosted function bodies drift from the migrations, but nothing checks the TypeScript constant against the SQL body.
 
 ## Architectural decisions
 
@@ -428,6 +541,11 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 - The VFX sandbox projects persisted per-shot estimates; it never books, posts, or settles money.
 - Financial read, financial management, claim submission, and claim review are four separate capabilities.
 - The budget and expense screens are separate navigation entries so a role that can file a claim without reading budgets is still routed somewhere useful.
+- A moodboard position is stored in canvas units rather than pixels, so the layout is resolution-independent and renders correctly at every zoom level.
+- The moodboard grid step is duplicated on purpose: `MOODBOARD_GRID_SIZE` in `@sampada/types` and `private.snap_to_moodboard_grid` in PostgreSQL must stay in sync.
+- Dragging is a separate write path. `move_moodboard_card` touches only the position, the layer, and the version, so a drag cannot rewrite the content of a card by accident.
+- Optimistic concurrency reuses the existing conflict code. A stale `expected_version` raises `object_not_in_prerequisite_state` (`55000`), which the API already maps to `409 CONFLICT`.
+- Moodboard images use a third private Supabase Storage bucket and short-lived signed URLs, because a creative reference is not public content.
 - Audit/event history survives production deletion.
 - Shared packages export TypeScript source.
 - `docs/openapi.yaml` is the contract source and generated client types are committed.
@@ -437,7 +555,7 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 
 | Integration                          | Status                                   | Requirement                                                                                               |
 | ------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Hosted Supabase project              | Reachable; Phase 5A applied and verified | Keep the hosted schema in sync as reviewed SQL and re-run the hosted HTTP smoke test after schema changes |
+| Hosted Supabase project              | Reachable; Phase 5B applied and verified | Keep the hosted schema in sync as reviewed SQL and re-run the hosted HTTP smoke test after schema changes |
 | Transactional email provider         | Unconfigured                             | Provider selection, account, sender/domain, API credentials                                               |
 | Cloudflare R2                        | Deferred to Phase 7                      | Account ID, bucket, endpoint, access/secret keys                                                          |
 | Google Drive OAuth                   | Deferred to Phase 7                      | OAuth client ID/secret and redirect configuration                                                         |
@@ -446,7 +564,7 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 ## Next implementation tasks
 
 1. Keep all changes uncommitted unless the repository owner explicitly requests a commit.
-2. Implement Phase 5B — the moodboard canvas.
+2. Implement Phase 6 — channels, messages, threads, notifications, and Expo push notifications.
 3. Re-run the hosted HTTP smoke test (hosted Auth → hosted PostgREST → `/api/v1`) after any further hosted schema change.
 4. Extend browser E2E coverage to casting, call sheets, and invitations.
 5. Verify the mobile flows on physical iOS and Android devices.

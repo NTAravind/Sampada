@@ -1187,3 +1187,133 @@ export interface ShotVfxEstimateRequest {
 
 export type DepartmentListResponse = PaginatedResponse<DepartmentDto>;
 export type ExpenseClaimListResponse = PaginatedResponse<ExpenseClaimDto>;
+
+// Phase 5B — moodboard canvas ------------------------------------------------
+
+export const MOODBOARD_CARD_TYPES = ["IMAGE", "TEXT", "COLOUR_SWATCH"] as const;
+
+export type MoodboardCardType = (typeof MOODBOARD_CARD_TYPES)[number];
+
+export const MOODBOARD_IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
+export type MoodboardImageMimeType =
+  (typeof MOODBOARD_IMAGE_MIME_TYPES)[number];
+
+export const MOODBOARD_IMAGE_MAX_SIZE_BYTES = 5 * 1024 * 1024;
+
+export const MOODBOARD_IMAGE_BUCKET = "moodboard-images";
+
+/**
+ * The snap-to-grid step, in canvas units. The database applies the same step
+ * in `private.snap_to_moodboard_grid`, so the client and the server agree on
+ * where a card lands.
+ */
+export const MOODBOARD_GRID_SIZE = 8;
+
+/** The zoom range of the canvas, as a percentage. */
+export const MOODBOARD_MIN_ZOOM_PERCENT = 55;
+export const MOODBOARD_MAX_ZOOM_PERCENT = 150;
+
+/** The default zoom level of a freshly opened board. */
+export const MOODBOARD_DEFAULT_ZOOM_PERCENT = 100;
+
+/** The default size of a new card, in canvas units. */
+export const MOODBOARD_DEFAULT_CARD_WIDTH = 240;
+export const MOODBOARD_DEFAULT_CARD_HEIGHT = 180;
+
+/** The inclusive bounds of a card position, in canvas units. */
+export const MOODBOARD_MIN_POSITION = -100_000;
+export const MOODBOARD_MAX_POSITION = 100_000;
+
+export interface MoodboardDto {
+  id: string;
+  productionId: string;
+  title: string;
+  description: string | null;
+  cardCount: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MoodboardCardDto {
+  id: string;
+  moodboardId: string;
+  productionId: string;
+  cardType: MoodboardCardType;
+  positionX: number;
+  positionY: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  content: string | null;
+  imageFilename: string | null;
+  imageMimeType: string | null;
+  imageSizeBytes: number | null;
+  imageUrl: string | null;
+  colourValue: string | null;
+  /** The optimistic-concurrency token of the card. */
+  version: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A board with its cards, the payload the canvas renders. */
+export interface MoodboardDetailDto extends MoodboardDto {
+  cards: MoodboardCardDto[];
+}
+
+export interface MoodboardCreateRequest {
+  title: string;
+  description?: string | null;
+}
+
+export interface MoodboardUpdateRequest {
+  title?: string;
+  description?: string | null;
+}
+
+export interface MoodboardCardCreateRequest {
+  cardType: MoodboardCardType;
+  positionX?: number;
+  positionY?: number;
+  width?: number;
+  height?: number;
+  zIndex?: number;
+  content?: string | null;
+  colourValue?: string | null;
+}
+
+export interface MoodboardCardUpdateRequest {
+  positionX?: number;
+  positionY?: number;
+  width?: number;
+  height?: number;
+  zIndex?: number;
+  content?: string | null;
+  colourValue?: string | null;
+  /**
+   * The version the client loaded. When it is stale the update is rejected
+   * with a conflict instead of overwriting a newer layout.
+   */
+  expectedVersion?: number;
+}
+
+export interface MoodboardCardMoveRequest {
+  positionX: number;
+  positionY: number;
+  zIndex?: number;
+  expectedVersion?: number;
+}
+
+export interface MoodboardListQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  sort?: "title" | "createdAt" | "updatedAt";
+}

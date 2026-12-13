@@ -8,6 +8,9 @@ import {
   EDIT_ENTRY_STATUSES,
   EXPENSE_CLAIM_STATUSES,
   EXPENSE_PAYMENT_MODES,
+  MOODBOARD_CARD_TYPES,
+  MOODBOARD_MAX_POSITION,
+  MOODBOARD_MIN_POSITION,
   PRODUCTION_METHODS,
   PRODUCTION_ROLES,
   SHOOTING_STATUSES,
@@ -955,6 +958,154 @@ export const expenseClaimListQuerySchema = phase2PaginationSchema
   })
   .strict();
 
+// Phase 5B — moodboard canvas ------------------------------------------------
+
+const moodboardTitleSchema = z
+  .string()
+  .trim()
+  .min(2, "Moodboard title must be at least 2 characters.")
+  .max(120, "Moodboard title must be 120 characters or less.");
+
+const moodboardDescriptionSchema = z
+  .string()
+  .trim()
+  .max(2000, "Moodboard description must be 2000 characters or less.")
+  .nullable()
+  .optional();
+
+const moodboardPositionSchema = z
+  .number()
+  .finite("The position must be a finite number.")
+  .min(MOODBOARD_MIN_POSITION, "The position is outside the board.")
+  .max(MOODBOARD_MAX_POSITION, "The position is outside the board.");
+
+const moodboardSizeSchema = z
+  .number()
+  .finite("The size must be a finite number.")
+  .positive("The size must be greater than zero.")
+  .max(5000, "The size must be 5000 units or less.");
+
+const moodboardColourSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^#[0-9A-Fa-f]{6}$/,
+    "The colour must be a six-digit hex value, for example #191919.",
+  )
+  .nullable()
+  .optional();
+
+const moodboardContentSchema = z
+  .string()
+  .trim()
+  .max(5000, "The card text must be 5000 characters or less.")
+  .nullable()
+  .optional();
+
+export const moodboardCreateSchema = z
+  .object({
+    title: moodboardTitleSchema,
+    description: moodboardDescriptionSchema,
+  })
+  .strict();
+
+export const moodboardUpdateSchema = z
+  .object({
+    title: moodboardTitleSchema.optional(),
+    description: moodboardDescriptionSchema,
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const moodboardCardCreateSchema = z
+  .object({
+    cardType: z.enum(MOODBOARD_CARD_TYPES),
+    positionX: moodboardPositionSchema.optional(),
+    positionY: moodboardPositionSchema.optional(),
+    width: moodboardSizeSchema.optional(),
+    height: moodboardSizeSchema.optional(),
+    zIndex: z
+      .number()
+      .finite("The layer must be a finite number.")
+      .int("The layer must be a whole number.")
+      .min(-10000, "The layer is outside the board.")
+      .max(10000, "The layer is outside the board.")
+      .optional(),
+    content: moodboardContentSchema,
+    colourValue: moodboardColourSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.cardType === "TEXT" && !value.content?.trim()) {
+      context.addIssue({
+        code: "custom",
+        path: ["content"],
+        message: "A text card requires text.",
+      });
+    }
+    if (value.cardType === "COLOUR_SWATCH" && !value.colourValue) {
+      context.addIssue({
+        code: "custom",
+        path: ["colourValue"],
+        message: "A colour swatch card requires a colour.",
+      });
+    }
+  });
+
+export const moodboardCardUpdateSchema = z
+  .object({
+    positionX: moodboardPositionSchema.optional(),
+    positionY: moodboardPositionSchema.optional(),
+    width: moodboardSizeSchema.optional(),
+    height: moodboardSizeSchema.optional(),
+    zIndex: z
+      .number()
+      .finite("The layer must be a finite number.")
+      .int("The layer must be a whole number.")
+      .min(-10000, "The layer is outside the board.")
+      .max(10000, "The layer is outside the board.")
+      .optional(),
+    content: moodboardContentSchema,
+    colourValue: moodboardColourSchema,
+    expectedVersion: z
+      .number()
+      .int("The expected version must be a whole number.")
+      .positive("The expected version must be greater than zero.")
+      .optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const moodboardCardMoveSchema = z
+  .object({
+    positionX: moodboardPositionSchema,
+    positionY: moodboardPositionSchema,
+    zIndex: z
+      .number()
+      .finite("The layer must be a finite number.")
+      .int("The layer must be a whole number.")
+      .min(-10000, "The layer is outside the board.")
+      .max(10000, "The layer is outside the board.")
+      .optional(),
+    expectedVersion: z
+      .number()
+      .int("The expected version must be a whole number.")
+      .positive("The expected version must be greater than zero.")
+      .optional(),
+  })
+  .strict();
+
+export const moodboardListQuerySchema = phase2PaginationSchema
+  .extend({
+    search: z.string().trim().max(120).optional(),
+    sort: z.enum(["title", "createdAt", "updatedAt"]).optional(),
+  })
+  .strict();
+
 // Type exports
 export type ShotCreateInput = z.infer<typeof shotCreateSchema>;
 export type ShotUpdateInput = z.infer<typeof shotUpdateSchema>;
@@ -979,3 +1130,13 @@ export type ExpenseClaimListQueryInput = z.infer<
   typeof expenseClaimListQuerySchema
 >;
 export type ShotApprovalInput = z.infer<typeof shotApprovalSchema>;
+export type MoodboardCreateInput = z.infer<typeof moodboardCreateSchema>;
+export type MoodboardUpdateInput = z.infer<typeof moodboardUpdateSchema>;
+export type MoodboardCardCreateInput = z.infer<
+  typeof moodboardCardCreateSchema
+>;
+export type MoodboardCardUpdateInput = z.infer<
+  typeof moodboardCardUpdateSchema
+>;
+export type MoodboardCardMoveInput = z.infer<typeof moodboardCardMoveSchema>;
+export type MoodboardListQueryInput = z.infer<typeof moodboardListQuerySchema>;

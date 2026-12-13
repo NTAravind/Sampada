@@ -29,6 +29,7 @@ tags:
   - name: Takes
   - name: Edit
   - name: Finance
+  - name: Moodboards
   - name: Call Sheets
 security:
   - bearerAuth: []
@@ -2102,6 +2103,327 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/moodboards:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Moodboards]
+      summary: List moodboards
+      description: Requires the moodboards.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [title, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated moodboards
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodboardListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Moodboards]
+      summary: Create a moodboard
+      description: Requires the moodboards.manage capability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoodboardCreate"
+      responses:
+        "201":
+          description: Moodboard created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodboardSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /productions/{productionId}/moodboards/{moodboardId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: moodboardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Moodboards]
+      summary: Get a moodboard with its cards
+      description: Requires the moodboards.read capability. The canvas renders the board from this single payload.
+      responses:
+        "200":
+          description: Moodboard detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodboardDetailSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Moodboards]
+      summary: Update a moodboard
+      description: Requires the moodboards.manage capability. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoodboardUpdate"
+      responses:
+        "200":
+          description: Moodboard updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodboardSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Moodboards]
+      summary: Delete a moodboard
+      description: Requires the moodboards.manage capability. The cards of the board are removed with it.
+      responses:
+        "200":
+          description: Moodboard deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/moodboards/{moodboardId}/cards:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: moodboardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Moodboards]
+      summary: List the cards of a moodboard
+      description: Requires the moodboards.read capability. The cards are ordered by their layer.
+      responses:
+        "200":
+          description: Moodboard cards
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodboardCardListSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Moodboards]
+      summary: Create a moodboard card
+      description: Requires the moodboards.manage capability. The position is snapped to the shared grid by the server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoodboardCardCreate"
+      responses:
+        "201":
+          description: Moodboard card created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodboardCardSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/moodboards/{moodboardId}/cards/{cardId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: moodboardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Moodboards]
+      summary: Update a moodboard card
+      description: Requires the moodboards.manage capability. Send expectedVersion to reject a stale edit with a conflict.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoodboardCardUpdate"
+      responses:
+        "200":
+          description: Moodboard card updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodboardCardSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Moodboards]
+      summary: Delete a moodboard card
+      description: Requires the moodboards.manage capability.
+      responses:
+        "200":
+          description: Moodboard card deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/moodboards/{moodboardId}/cards/{cardId}/move:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: moodboardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Moodboards]
+      summary: Move a moodboard card
+      description: Requires the moodboards.manage capability. Only the position and the layer are written, so a drag never rewrites the content of the card. Send expectedVersion to reject a stale move with a conflict.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoodboardCardMove"
+      responses:
+        "200":
+          description: Moodboard card moved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodboardCardSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/moodboards/{moodboardId}/cards/{cardId}/image:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: moodboardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Moodboards]
+      summary: Attach an image to a moodboard card
+      description: Requires the moodboards.manage capability. The image must be a JPEG, PNG, or WebP file of at most 5 MB. It is stored in a private bucket and served through a short-lived signed URL.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Moodboard card updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodboardCardSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /productions/{productionId}/call-sheets:
     parameters:
       - $ref: "#/components/parameters/ProductionId"
@@ -4785,6 +5107,308 @@ components:
           type: string
           minLength: 1
           maxLength: 120
+    MoodboardCardType:
+      type: string
+      enum: [IMAGE, TEXT, COLOUR_SWATCH]
+    MoodboardSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Moodboard"
+    MoodboardDetailSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/MoodboardDetail"
+    MoodboardListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Moodboard"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    MoodboardCardSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/MoodboardCard"
+    MoodboardCardListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/MoodboardCard"
+    Moodboard:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          title,
+          description,
+          cardCount,
+          createdBy,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+        cardCount:
+          type: integer
+          minimum: 0
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MoodboardDetail:
+      allOf:
+        - $ref: "#/components/schemas/Moodboard"
+        - type: object
+          additionalProperties: false
+          required: [cards]
+          properties:
+            cards:
+              type: array
+              items:
+                $ref: "#/components/schemas/MoodboardCard"
+    MoodboardCard:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          moodboardId,
+          productionId,
+          cardType,
+          positionX,
+          positionY,
+          width,
+          height,
+          zIndex,
+          content,
+          imageFilename,
+          imageMimeType,
+          imageSizeBytes,
+          imageUrl,
+          colourValue,
+          version,
+          createdBy,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        moodboardId:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        cardType:
+          $ref: "#/components/schemas/MoodboardCardType"
+        positionX:
+          type: number
+          description: Horizontal position in canvas units. The server snaps it to the shared grid.
+        positionY:
+          type: number
+          description: Vertical position in canvas units. The server snaps it to the shared grid.
+        width:
+          type: number
+          exclusiveMinimum: 0
+        height:
+          type: number
+          exclusiveMinimum: 0
+        zIndex:
+          type: integer
+        content:
+          type: [string, "null"]
+          maxLength: 5000
+        imageFilename:
+          type: [string, "null"]
+        imageMimeType:
+          type: [string, "null"]
+        imageSizeBytes:
+          type: [integer, "null"]
+        imageUrl:
+          type: [string, "null"]
+          description: Short-lived signed URL of the private image.
+        colourValue:
+          type: [string, "null"]
+          pattern: "^#[0-9A-Fa-f]{6}$"
+        version:
+          type: integer
+          minimum: 1
+          description: The optimistic-concurrency token of the card.
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MoodboardCreate:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+    MoodboardUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+    MoodboardCardCreate:
+      type: object
+      additionalProperties: false
+      required: [cardType]
+      properties:
+        cardType:
+          $ref: "#/components/schemas/MoodboardCardType"
+        positionX:
+          type: number
+          minimum: -100000
+          maximum: 100000
+        positionY:
+          type: number
+          minimum: -100000
+          maximum: 100000
+        width:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 5000
+        height:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 5000
+        zIndex:
+          type: integer
+          minimum: -10000
+          maximum: 10000
+        content:
+          type: [string, "null"]
+          maxLength: 5000
+        colourValue:
+          type: [string, "null"]
+          pattern: "^#[0-9A-Fa-f]{6}$"
+    MoodboardCardUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        positionX:
+          type: [number, "null"]
+          minimum: -100000
+          maximum: 100000
+        positionY:
+          type: [number, "null"]
+          minimum: -100000
+          maximum: 100000
+        width:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 5000
+        height:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 5000
+        zIndex:
+          type: [integer, "null"]
+          minimum: -10000
+          maximum: 10000
+        content:
+          type: [string, "null"]
+          maxLength: 5000
+        colourValue:
+          type: [string, "null"]
+          pattern: "^#[0-9A-Fa-f]{6}$"
+        expectedVersion:
+          type: integer
+          minimum: 1
+          description: The version the client loaded. A stale version is rejected with a conflict.
+    MoodboardCardMove:
+      type: object
+      additionalProperties: false
+      required: [positionX, positionY]
+      properties:
+        positionX:
+          type: number
+          minimum: -100000
+          maximum: 100000
+        positionY:
+          type: number
+          minimum: -100000
+          maximum: 100000
+        zIndex:
+          type: integer
+          minimum: -10000
+          maximum: 10000
+        expectedVersion:
+          type: integer
+          minimum: 1
+          description: The version the client loaded. A stale version is rejected with a conflict.
     CallSheetSuccess:
       type: object
       additionalProperties: false
