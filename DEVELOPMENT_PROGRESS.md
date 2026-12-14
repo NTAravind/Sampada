@@ -608,9 +608,12 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 ### Next client task
 
 1. Implement Phase 6B — notifications, notification preferences, unit alerts, and Expo push tokens.
-2. Extend the browser suite to casting photo upload, call-sheet duplication, and invitation acceptance.
-3. Verify the mobile flows on a physical iOS and Android device.
-4. Add richer mobile relationship pickers and native casting-photo selection when those platform interactions are validated on-device.
+2. Implement Phase 7 — the storage abstraction with the R2 and Google Drive adapters behind it, and the media asset model.
+3. Implement Phase 8 — the production-readiness pass (security review, RLS audit, performance checks, error handling, monitoring, backup/recovery, and deployment documentation).
+4. **Build the mobile app with EAS after the phases are complete.** The mobile app is already linked to the EAS project `@ntaravind7/sampada-portal` (`extra.eas.projectId` in `apps/mobile/app.json`, build profiles in `apps/mobile/eas.json`), and the EAS CLI is logged in. The build needs the public `EXPO_PUBLIC_*` variables in the EAS project environment and an API URL that points at a deployed API.
+5. Extend the browser suite to casting photo upload, call-sheet duplication, and invitation acceptance.
+6. Verify the mobile flows on a physical iOS and Android device.
+7. Add richer mobile relationship pickers and native casting-photo selection when those platform interactions are validated on-device.
 
 ### Later phases
 
@@ -674,19 +677,23 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 
 ## Required external credentials
 
-| Integration                          | Status                                   | Requirement                                                                                               |
-| ------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Hosted Supabase project              | Reachable; Phase 6A applied and verified | Keep the hosted schema in sync as reviewed SQL and re-run the hosted HTTP smoke test after schema changes |
-| Transactional email provider         | Unconfigured                             | Provider selection, account, sender/domain, API credentials                                               |
-| Cloudflare R2                        | Deferred to Phase 7                      | Account ID, bucket, endpoint, access/secret keys                                                          |
-| Google Drive OAuth                   | Deferred to Phase 7                      | OAuth client ID/secret and redirect configuration                                                         |
-| Production monitoring/error tracking | Deferred to Phase 8                      | Vendor selection and project credentials                                                                  |
+| Integration                          | Status                                                             | Requirement                                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Hosted Supabase project              | Reachable; Phase 6A applied and verified                           | Keep the hosted schema in sync as reviewed SQL and re-run the hosted HTTP smoke test after schema changes |
+| Transactional email provider         | Unconfigured                                                       | Provider selection, account, sender/domain, API credentials                                               |
+| Expo account (EAS)                   | Logged in; project `@ntaravind7/sampada-portal` created and linked | An Apple Developer account for iOS device builds; the public `EXPO_PUBLIC_*` build variables              |
+| Cloudflare R2                        | Deferred to Phase 7                                                | Account ID, bucket, endpoint, access/secret keys                                                          |
+| Google Drive OAuth                   | Deferred to Phase 7                                                | OAuth client ID/secret and redirect configuration                                                         |
+| Production monitoring/error tracking | Deferred to Phase 8                                                | Vendor selection and project credentials                                                                  |
 
 ## Next implementation tasks
 
 1. Keep all changes uncommitted unless the repository owner explicitly requests a commit.
 2. Implement Phase 6B — notifications, notification preferences, unit alerts, and Expo push tokens.
-3. Re-run the hosted HTTP smoke test (hosted Auth → hosted PostgREST → `/api/v1`) after any further hosted schema change.
-4. Extend browser E2E coverage to casting, call sheets, and invitations.
-5. Verify the mobile flows on physical iOS and Android devices.
-6. Keep browser, native-device, and hosted checks explicitly blocked until they are actually run.
+3. Implement Phase 7 — the storage abstraction, the R2 and Google Drive adapters, and the media asset model.
+4. Implement Phase 8 — the production-readiness pass, including the deployment documentation.
+5. Build the mobile app with EAS once the phases are complete (`eas build --profile preview --platform android` for an internal APK, `--profile production --platform all` for a store build).
+6. Re-run the hosted HTTP smoke test (hosted Auth → hosted PostgREST → `/api/v1`) after any further hosted schema change.
+7. Extend browser E2E coverage to casting, call sheets, and invitations.
+8. Verify the mobile flows on physical iOS and Android devices.
+9. Keep browser, native-device, and hosted checks explicitly blocked until they are actually run.

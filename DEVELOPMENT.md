@@ -307,6 +307,48 @@ The suite cleans up created productions. Local Auth users created by the test re
 
 Expo web export, typecheck, lint, and mobile unit tests are build/client checks; they are not native-device verification.
 
+## EAS builds
+
+The mobile app is linked to the EAS project `@ntaravind7/sampada-portal`
+(`apps/mobile/app.json` → `extra.eas.projectId`, and the build profiles in
+`apps/mobile/eas.json`). The EAS CLI must be logged in:
+
+```bash
+eas whoami
+```
+
+Build from the mobile package:
+
+```bash
+cd apps/mobile
+eas build --profile preview --platform android     # internal APK
+eas build --profile preview --platform ios         # internal iOS build
+eas build --profile production --platform all      # store build, auto-incremented build number
+```
+
+The build profiles are:
+
+| Profile       | Distribution | Purpose                                                    |
+| ------------- | ------------ | ---------------------------------------------------------- |
+| `development` | internal     | Development client with the Metro bundler                  |
+| `preview`     | internal     | Shareable install; Android is built as an APK              |
+| `production`  | store        | Store build; the build number is incremented automatically |
+
+Before a build, the EAS project needs the public runtime variables of the
+mobile client. They are public values by design, but the API URL must point at
+a deployed API, not at a laptop:
+
+```bash
+cd apps/mobile
+eas env:create --environment production --name EXPO_PUBLIC_API_URL --value "https://<api-host>/api/v1" --visibility plaintext
+eas env:create --environment production --name EXPO_PUBLIC_SUPABASE_URL --value "https://<project-ref>.supabase.co" --visibility plaintext
+eas env:create --environment production --name EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY --value "<publishable-key>" --visibility plaintext
+```
+
+An iOS device build needs an Apple Developer account and the app identifier
+`com.sampada.portal` registered with Expo; the CLI provisions the distribution
+certificate and the provisioning profile from the EAS credentials store.
+
 ## OpenAPI changes
 
 The source contract is `docs/openapi.yaml`.

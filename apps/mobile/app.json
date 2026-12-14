@@ -22,6 +22,11 @@
       "output": "static"
     },
     "plugins": ["expo-router", "expo-secure-store"],
+    "extra": {
+      "eas": {
+        "projectId": "4130e7b5-72ac-45c1-bc7c-1fb2581ec2db"
+      }
+    },
     "experiments": {
       "typedRoutes": true
     }
