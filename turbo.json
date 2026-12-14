@@ -1,5 +1,14 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalEnv": [
+    "NODE_ENV",
+    "NEXT_PUBLIC_*",
+    "EXPO_PUBLIC_*",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "EXPO_ACCESS_TOKEN",
+    "VERCEL_URL",
+    "VERCEL_ENV"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
