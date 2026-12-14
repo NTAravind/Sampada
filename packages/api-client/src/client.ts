@@ -7,11 +7,13 @@ import type {
   ExpenseClaimListQuery,
   MessageListQuery,
   MoodboardListQuery,
+  NotificationListQuery,
   SceneListQuery,
   ShotListQuery,
   TakeListQuery,
   TaskCategoryListQuery,
   TaskListQuery,
+  UnitAlertListQuery,
 } from "@sampada/types";
 import type { components } from "./generated/openapi";
 
@@ -995,6 +997,74 @@ export function createSampadaClient(options: SampadaClientOptions) {
         request<ApiSchemas["MessageSuccess"]["data"]>(
           `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}/replies`,
           { method: "POST", body: input },
+        ),
+    },
+
+    notifications: {
+      list: (productionId: string, query: NotificationListQuery = {}) =>
+        request<ApiSchemas["NotificationListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/notifications`,
+          { query },
+        ),
+      unreadCount: (productionId: string) =>
+        request<ApiSchemas["NotificationUnreadCountSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/notifications/unread-count`,
+        ),
+      get: (productionId: string, notificationId: string) =>
+        request<ApiSchemas["NotificationSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/notifications/${encodeURIComponent(notificationId)}`,
+        ),
+      markRead: (productionId: string, notificationId: string) =>
+        request<ApiSchemas["NotificationSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/notifications/${encodeURIComponent(notificationId)}`,
+          { method: "PATCH" },
+        ),
+      markAllRead: (productionId: string) =>
+        request<ApiSchemas["NotificationReadAllSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/notifications/read-all`,
+          { method: "POST" },
+        ),
+      getPreferences: (productionId: string) =>
+        request<ApiSchemas["NotificationPreferenceSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/notification-preferences`,
+        ),
+      updatePreferences: (
+        productionId: string,
+        input: ApiSchemas["NotificationPreferenceUpdate"],
+      ) =>
+        request<ApiSchemas["NotificationPreferenceSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/notification-preferences`,
+          { method: "PATCH", body: input },
+        ),
+      listUnitAlerts: (productionId: string, query: UnitAlertListQuery = {}) =>
+        request<ApiSchemas["UnitAlertListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/unit-alerts`,
+          { query },
+        ),
+      createUnitAlert: (
+        productionId: string,
+        input: ApiSchemas["UnitAlertCreate"],
+      ) =>
+        request<ApiSchemas["UnitAlertSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/unit-alerts`,
+          { method: "POST", body: input },
+        ),
+    },
+
+    pushTokens: {
+      list: () =>
+        request<ApiSchemas["PushTokenListSuccess"]["data"]>(
+          "/notifications/push-tokens",
+        ),
+      register: (input: ApiSchemas["PushTokenCreate"]) =>
+        request<ApiSchemas["PushTokenSuccess"]["data"]>(
+          "/notifications/push-tokens",
+          { method: "POST", body: input },
+        ),
+      remove: (pushTokenId: string) =>
+        request<DeleteResult>(
+          `/notifications/push-tokens/${encodeURIComponent(pushTokenId)}`,
+          { method: "DELETE" },
         ),
     },
 

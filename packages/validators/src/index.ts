@@ -1,4 +1,5 @@
 import {
+  ALERT_SEVERITIES,
   CALL_SHEET_SCENE_COMPLETION_STATUSES,
   CALL_SHEET_STATUSES,
   CASTING_STATUSES,
@@ -14,10 +15,15 @@ import {
   MOODBOARD_CARD_TYPES,
   MOODBOARD_MAX_POSITION,
   MOODBOARD_MIN_POSITION,
+  NOTIFICATION_KINDS,
   PRODUCTION_METHODS,
   PRODUCTION_ROLES,
+  PUSH_PLATFORMS,
+  PUSH_TOKEN_MIN_LENGTH,
   SHOOTING_STATUSES,
   TASK_STATUSES,
+  UNIT_ALERT_BODY_MAX_LENGTH,
+  UNIT_ALERT_TITLE_MAX_LENGTH,
 } from "@sampada/types";
 import { z } from "zod";
 
@@ -1177,6 +1183,75 @@ export const messageListQuerySchema = phase2PaginationSchema
   })
   .strict();
 
+// Phase 6B — notifications ----------------------------------------------------
+
+const booleanFlagSchema = z.boolean();
+
+export const notificationListQuerySchema = phase2PaginationSchema
+  .extend({
+    kind: z.enum(NOTIFICATION_KINDS).optional(),
+    unreadOnly: z
+      .union([z.literal("true"), z.literal("false")])
+      .transform((value) => value === "true")
+      .optional(),
+  })
+  .strict();
+
+export const unitAlertListQuerySchema = phase2PaginationSchema
+  .extend({
+    severity: z.enum(ALERT_SEVERITIES).optional(),
+  })
+  .strict();
+
+export const unitAlertCreateSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, "The alert title must not be empty.")
+      .max(
+        UNIT_ALERT_TITLE_MAX_LENGTH,
+        "The alert title must be 120 characters or less.",
+      ),
+    body: z
+      .string()
+      .trim()
+      .min(1, "The alert body must not be empty.")
+      .max(
+        UNIT_ALERT_BODY_MAX_LENGTH,
+        "The alert body must be 2000 characters or less.",
+      ),
+    severity: z.enum(ALERT_SEVERITIES).optional(),
+  })
+  .strict();
+
+export const notificationPreferenceUpdateSchema = z
+  .object({
+    messageNotifications: booleanFlagSchema.optional(),
+    unitAlertNotifications: booleanFlagSchema.optional(),
+    pushNotifications: booleanFlagSchema.optional(),
+    inAppNotifications: booleanFlagSchema.optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const pushTokenCreateSchema = z
+  .object({
+    token: z
+      .string()
+      .trim()
+      .min(
+        PUSH_TOKEN_MIN_LENGTH,
+        "The push token must be at least 8 characters.",
+      )
+      .max(512, "The push token must be 512 characters or less."),
+    platform: z.enum(PUSH_PLATFORMS),
+    deviceName: z.string().trim().max(120).nullable().optional(),
+  })
+  .strict();
+
 // Type exports
 export type ShotCreateInput = z.infer<typeof shotCreateSchema>;
 export type ShotUpdateInput = z.infer<typeof shotUpdateSchema>;
@@ -1217,3 +1292,12 @@ export type MessageCreateInput = z.infer<typeof messageCreateSchema>;
 export type MessageUpdateInput = z.infer<typeof messageUpdateSchema>;
 export type ChannelListQueryInput = z.infer<typeof channelListQuerySchema>;
 export type MessageListQueryInput = z.infer<typeof messageListQuerySchema>;
+export type NotificationListQueryInput = z.infer<
+  typeof notificationListQuerySchema
+>;
+export type UnitAlertListQueryInput = z.infer<typeof unitAlertListQuerySchema>;
+export type UnitAlertCreateInput = z.infer<typeof unitAlertCreateSchema>;
+export type NotificationPreferenceUpdateInput = z.infer<
+  typeof notificationPreferenceUpdateSchema
+>;
+export type PushTokenCreateInput = z.infer<typeof pushTokenCreateSchema>;

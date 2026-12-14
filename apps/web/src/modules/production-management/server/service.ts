@@ -15,7 +15,10 @@ import type {
   MoodboardDetailDto,
   MoodboardDto,
   MoodboardImageMimeType,
+  NotificationDto,
+  NotificationPreferenceDto,
   PaginatedResponse,
+  PushTokenDto,
   SceneDto,
   ShotApprovalValues,
   ShotDto,
@@ -24,6 +27,7 @@ import type {
   TaskDto,
   TakeDto,
   TakeValues,
+  UnitAlertDto,
 } from "@sampada/types";
 import type { EditEntryValues } from "@sampada/types";
 import type {
@@ -61,6 +65,9 @@ import type {
   MoodboardCreateInput,
   MoodboardListQueryInput,
   MoodboardUpdateInput,
+  NotificationListQueryInput,
+  NotificationPreferenceUpdateInput,
+  PushTokenCreateInput,
   SceneCreateInput,
   SceneListQueryInput,
   SceneUpdateInput,
@@ -78,6 +85,8 @@ import type {
   TakeCreateInput,
   TakeListQueryInput,
   TakeUpdateInput,
+  UnitAlertCreateInput,
+  UnitAlertListQueryInput,
 } from "@sampada/validators";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -104,11 +113,13 @@ import {
   type ExpenseClaimListOptions,
   type MessageListOptions,
   type MoodboardListOptions,
+  type NotificationListOptions,
   type SceneListOptions,
   type ShotListOptions,
   type TakeListOptions,
   type TaskCategoryListOptions,
   type TaskListOptions,
+  type UnitAlertListOptions,
 } from "./repository";
 import { buildEditEntryCsv, buildEditEntryEdl } from "./edit-summary";
 import { buildVfxBudgetSummary } from "./budget-summary";
@@ -712,6 +723,52 @@ export interface ProductionManagementRepositoryContract {
     channelId: string,
     messageId: string,
   ): Promise<string | null>;
+  listNotifications(
+    productionId: string,
+    options: NotificationListOptions,
+  ): Promise<{ rows: NotificationDto[]; total: number }>;
+  countUnreadNotifications(productionId: string): Promise<number>;
+  findNotification(
+    productionId: string,
+    notificationId: string,
+  ): Promise<NotificationDto | null>;
+  markNotificationRead(
+    productionId: string,
+    notificationId: string,
+  ): Promise<string | null>;
+  markAllNotificationsRead(productionId: string): Promise<number>;
+  findNotificationPreferences(
+    productionId: string,
+    userId: string,
+  ): Promise<NotificationPreferenceDto | null>;
+  upsertNotificationPreferences(
+    productionId: string,
+    values: {
+      messageNotifications: boolean;
+      unitAlertNotifications: boolean;
+      pushNotifications: boolean;
+      inAppNotifications: boolean;
+    },
+  ): Promise<NotificationPreferenceDto | null>;
+  listUnitAlerts(
+    productionId: string,
+    options: UnitAlertListOptions,
+  ): Promise<{ rows: UnitAlertDto[]; total: number }>;
+  createUnitAlert(
+    productionId: string,
+    values: {
+      title: string;
+      body: string;
+      severity: Database["public"]["Enums"]["alert_severity"];
+    },
+  ): Promise<UnitAlertDto | null>;
+  listPushTokens(): Promise<PushTokenDto[]>;
+  registerPushToken(values: {
+    token: string;
+    platform: Database["public"]["Enums"]["push_platform"];
+    deviceName: string | null;
+  }): Promise<PushTokenDto | null>;
+  deletePushToken(pushTokenId: string): Promise<string | null>;
 }
 
 export class ProductionManagementService {
@@ -3524,5 +3581,305 @@ export class ProductionManagementService {
     if (!channel) {
       throw notFound("The channel was not found.");
     }
+  }
+
+  // Phase 6B — notifications ---------------------------------------------------
+
+  async listNotifications(
+    productionId: string,
+    input: NotificationListQueryInput,
+  ): Promise<PaginatedResponse<NotificationDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The notifications could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listNotifications(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.kind ? { kind: input.kind } : {}),
+            ...(input.unreadOnly ? { unreadOnly: true } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  async countUnreadNotifications(productionId: string): Promise<number> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The unread notifications could not be counted.",
+      async () => this.repository.countUnreadNotifications(productionId),
+    );
+  }
+
+  async getNotification(
+    productionId: string,
+    notificationId: string,
+  ): Promise<NotificationDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The notification could not be loaded.",
+      async () => {
+        const notification = await this.repository.findNotification(
+          productionId,
+          notificationId,
+        );
+        if (!notification) {
+          throw notFound("The notification was not found.");
+        }
+        return notification;
+      },
+    );
+  }
+
+  async markNotificationRead(
+    productionId: string,
+    notificationId: string,
+  ): Promise<NotificationDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The notification could not be marked as read.",
+      async () => {
+        const id = await this.repository.markNotificationRead(
+          productionId,
+          notificationId,
+        );
+        if (!id) {
+          throw notFound("The notification was not found.");
+        }
+        const notification = await this.repository.findNotification(
+          productionId,
+          id,
+        );
+        if (!notification) {
+          throw notFound("The notification was not found.");
+        }
+        return notification;
+      },
+      "The notification was not found.",
+    );
+  }
+
+  async markAllNotificationsRead(
+    productionId: string,
+  ): Promise<{ updated: number }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The notifications could not be marked as read.",
+      async () => ({
+        updated: await this.repository.markAllNotificationsRead(productionId),
+      }),
+    );
+  }
+
+  /**
+   * The preferences of the caller. A member without a stored row receives the
+   * default preferences, so the client always sees an effective setting.
+   */
+  async getNotificationPreferences(
+    productionId: string,
+  ): Promise<NotificationPreferenceDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The notification preferences could not be loaded.",
+      async () => {
+        const preferences = await this.repository.findNotificationPreferences(
+          productionId,
+          this.userId,
+        );
+        return preferences ?? this.defaultNotificationPreferences(productionId);
+      },
+    );
+  }
+
+  async updateNotificationPreferences(
+    productionId: string,
+    input: NotificationPreferenceUpdateInput,
+  ): Promise<NotificationPreferenceDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    const current =
+      (await this.repository.findNotificationPreferences(
+        productionId,
+        this.userId,
+      )) ?? this.defaultNotificationPreferences(productionId);
+    return this.withDatabaseError(
+      "The notification preferences could not be updated.",
+      async () => {
+        const preferences = await this.repository.upsertNotificationPreferences(
+          productionId,
+          {
+            messageNotifications:
+              input.messageNotifications ?? current.messageNotifications,
+            unitAlertNotifications:
+              input.unitAlertNotifications ?? current.unitAlertNotifications,
+            pushNotifications:
+              input.pushNotifications ?? current.pushNotifications,
+            inAppNotifications:
+              input.inAppNotifications ?? current.inAppNotifications,
+          },
+        );
+        if (!preferences) {
+          throw notFound("The notification preferences were not found.");
+        }
+        return preferences;
+      },
+    );
+  }
+
+  async listUnitAlerts(
+    productionId: string,
+    input: UnitAlertListQueryInput,
+  ): Promise<PaginatedResponse<UnitAlertDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The unit alerts could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listUnitAlerts(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.severity ? { severity: input.severity } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  async createUnitAlert(
+    productionId: string,
+    input: UnitAlertCreateInput,
+  ): Promise<UnitAlertDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "alerts.manage",
+    );
+    return this.withDatabaseError(
+      "The unit alert could not be sent.",
+      async () => {
+        const alert = await this.repository.createUnitAlert(productionId, {
+          title: input.title,
+          body: input.body,
+          severity: input.severity ?? "INFO",
+        });
+        if (!alert) {
+          throw notFound("The unit alert was not found.");
+        }
+        return alert;
+      },
+      "The unit alert could not be sent.",
+    );
+  }
+
+  async listPushTokens(): Promise<PushTokenDto[]> {
+    return this.withDatabaseError(
+      "The push tokens could not be loaded.",
+      async () => this.repository.listPushTokens(),
+    );
+  }
+
+  async registerPushToken(input: PushTokenCreateInput): Promise<PushTokenDto> {
+    return this.withDatabaseError(
+      "The push token could not be registered.",
+      async () => {
+        const token = await this.repository.registerPushToken({
+          token: input.token,
+          platform: input.platform,
+          deviceName: input.deviceName ?? null,
+        });
+        if (!token) {
+          throw notFound("The push token was not found.");
+        }
+        return token;
+      },
+      "The push token could not be registered.",
+    );
+  }
+
+  async deletePushToken(pushTokenId: string): Promise<{ id: string }> {
+    return this.withDatabaseError(
+      "The push token could not be removed.",
+      async () => {
+        const id = await this.repository.deletePushToken(pushTokenId);
+        if (!id) {
+          throw notFound("The push token was not found.");
+        }
+        return { id };
+      },
+      "The push token was not found.",
+    );
+  }
+
+  /**
+   * The effective preferences of a member without a stored row. The database
+   * applies the same default, so a member that never changed a setting keeps
+   * receiving everything.
+   */
+  private defaultNotificationPreferences(
+    productionId: string,
+  ): NotificationPreferenceDto {
+    return {
+      id: "",
+      userId: this.userId,
+      productionId,
+      messageNotifications: true,
+      unitAlertNotifications: true,
+      pushNotifications: true,
+      inAppNotifications: true,
+      createdAt: "",
+      updatedAt: "",
+    };
   }
 }

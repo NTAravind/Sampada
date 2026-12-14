@@ -446,6 +446,70 @@ The `reply_count` column is maintained by the `private.maintain_message_reply_co
 
 Both tables use `private.set_communication_updated_at()`, which stamps `clock_timestamp()` rather than `now()`, because a message is edited by a short request and the timestamp must reflect the moment of the update.
 
+## Phase 6B tables
+
+### `notifications`
+
+| Column          | Notes                                                          |
+| --------------- | -------------------------------------------------------------- |
+| `id`            | UUID primary key                                               |
+| `production_id` | References `productions`, cascade delete                       |
+| `recipient_id`  | References `auth.users`, cascade delete; the inbox owner       |
+| `actor_id`      | Nullable, references `auth.users`, the member that acted       |
+| `kind`          | `notification_kind`: `MESSAGE` or `UNIT_ALERT`                 |
+| `channel_id`    | Nullable, the channel of a message notification                |
+| `message_id`    | Nullable, composite reference to `messages`, cascade delete    |
+| `unit_alert_id` | Nullable, composite reference to `unit_alerts`, cascade delete |
+| `title`, `body` | The rendered content of the notification                       |
+| `read_at`       | Nullable, set when the recipient read the notification         |
+| `pushed_at`     | Nullable, set when Expo accepted the push                      |
+| `created_at`    | Timestamp                                                      |
+
+A notification is unique per recipient and cause: `unique (recipient_id, message_id)` and `unique (recipient_id, unit_alert_id)`, so the same message can never raise the same notification twice.
+
+The row is raised by the database, not by the API: the trigger `private.deliver_message_notifications()` runs after an insert on `public.messages` and writes one notification per other member of the production, and `private.create_unit_alert()` writes one notification per other member for a broadcast. Both read the preferences of the recipient in the same transaction, so a member that turned a kind off is not notified at all. The author of a message and the sender of an alert are never notified about their own action.
+
+### `notification_preferences`
+
+| Column                     | Notes                                    |
+| -------------------------- | ---------------------------------------- |
+| `id`                       | UUID primary key                         |
+| `user_id`                  | References `auth.users`, cascade delete  |
+| `production_id`            | References `productions`, cascade delete |
+| `message_notifications`    | Boolean, default `true`                  |
+| `unit_alert_notifications` | Boolean, default `true`                  |
+| `push_notifications`       | Boolean, default `true`                  |
+| `in_app_notifications`     | Boolean, default `true`                  |
+| `created_at`, `updated_at` | Timestamps                               |
+
+One row per member and production: `unique (user_id, production_id)`. The row is optional: a member without one has the effective defaults (everything on), so the preference screen and the database agree before the first write.
+
+### `unit_alerts`
+
+| Column          | Notes                                      |
+| --------------- | ------------------------------------------ |
+| `id`            | UUID primary key                           |
+| `production_id` | References `productions`, cascade delete   |
+| `title`         | 1-120 characters after trimming            |
+| `body`          | 1-2000 characters after trimming           |
+| `severity`      | `alert_severity`, default `INFO`           |
+| `created_by`    | References `auth.users`, delete restricted |
+| `created_at`    | Timestamp                                  |
+
+### `push_tokens`
+
+| Column                     | Notes                                            |
+| -------------------------- | ------------------------------------------------ |
+| `id`                       | UUID primary key                                 |
+| `user_id`                  | References `auth.users`, cascade delete          |
+| `token`                    | The device credential, unique across all members |
+| `platform`                 | `push_platform`: `IOS` or `ANDROID`              |
+| `device_name`              | Nullable, maximum 120 characters                 |
+| `created_at`, `updated_at` | Timestamps                                       |
+| `last_seen_at`             | Timestamp of the last registration               |
+
+The token is unique, so a device that signs in as another user hands the token over: `private.register_push_token()` re-assigns the existing row to the current user. The stored token is never returned by the API; the responses carry only a masked suffix.
+
 ## Enums
 
 ### Phase 1
@@ -507,6 +571,14 @@ Both tables use `private.set_communication_updated_at()`, which stamps `clock_ti
 
 `channel_type`: `GENERAL`, `ANNOUNCEMENTS`
 
+### Phase 6B
+
+`notification_kind`: `MESSAGE`, `UNIT_ALERT`
+
+`alert_severity`: `INFO`, `WARNING`, `CRITICAL`
+
+`push_platform`: `IOS`, `ANDROID`
+
 ## Relationships and retention
 
 ```text
@@ -527,6 +599,10 @@ productions 1---* departments 1---* expense_claims
 productions 1---* moodboards 1---* moodboard_cards
 productions 1---* channels 1---* messages
 messages 1---* messages (a thread: root message and its replies)
+productions 1---* notifications *---1 auth.users (the recipient)
+productions 1---* unit_alerts
+productions 1---* notification_preferences *---1 auth.users
+auth.users 1---* push_tokens
 productions 1---* call_sheets
 call_sheets 1---* call_sheet_scenes *---1 scenes
 call_sheets 1---* call_sheet_crew *---1 crew_members
@@ -539,12 +615,13 @@ productions 1---* production_events (null on production deletion)
 - Membership, invitation, domain creator, and selected participant references restrict destructive user deletion.
 - Production deletion cascades memberships, invitations, and Phase 2 operational rows.
 - A trigger removes operational rows in dependency order before a production is deleted: edit entries, then takes, then shots, then expense claims, then departments, then the production budget, then moodboard cards, then moodboards, then messages, then channels, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`) and satisfies the `expense_claims.department_id` restriction, which requires the claims to be removed before their departments. The messages are removed before their channels so the cleanup order stays readable and does not depend on the cascade timing.
+- The Phase 6B rows are removed with the production as well: the notifications first, then the unit alerts and the notification preferences, because a notification references its alert.
 - Audit and event history is retained.
 - Storage objects are not garbage-collected by the production-delete trigger. A deleted production leaves its casting photos, expense receipts, and moodboard images in their private buckets, unreachable because the storage policies resolve the production from the object path and the production no longer exists. Deleting a claim directly removes its receipt object, and deleting a card or a board removes the image objects of its cards.
 
 ## RLS
 
-RLS is enabled on every public application table, including all 11 Phase 2 tables, both Phase 3 tables, the Phase 4 cut list table, the three Phase 5 tables, the two Phase 5B tables, and the two Phase 6A tables.
+RLS is enabled on every public application table, including all 11 Phase 2 tables, both Phase 3 tables, the Phase 4 cut list table, the three Phase 5 tables, the two Phase 5B tables, the two Phase 6A tables, and the four Phase 6B tables.
 
 ### Phase 1
 
@@ -583,7 +660,16 @@ RLS is enabled on every public application table, including all 11 Phase 2 table
 
 - **Channels and messages:** readable with `channels.read`; every mutation goes through the Phase 6A RPCs. The select policies read the `channels.read` capability, so a direct Data API query and a Realtime subscription are filtered by the same membership rules as the API routes.
 
-All authenticated clients receive `SELECT` only on Phase 2, Phase 3, Phase 4, Phase 5, Phase 5B, and Phase 6A tables. Direct insert/update/delete privileges are revoked.
+### Phase 6B
+
+- **Notifications:** readable by the recipient only. The select policy is `recipient_id = auth.uid()`, so the inbox of a member is never visible to another member, not even to an owner or a producer.
+- **Notification preferences:** readable and writable by their owner only.
+- **Push tokens:** readable by their owner only. A token is a device credential, so no other member and no manager can read it.
+- **Unit alerts:** readable with `channels.read`; every mutation goes through the Phase 6B RPCs.
+
+All authenticated clients receive `SELECT` only on Phase 2, Phase 3, Phase 4, Phase 5, Phase 5B, Phase 6A, and Phase 6B tables. Direct insert/update/delete privileges are revoked.
+
+The server-only `service_role` receives the narrow privileges of the push dispatcher: `SELECT` and `UPDATE` on `notifications`, `SELECT` on `notification_preferences`, and `SELECT` and `DELETE` on `push_tokens`. The default privileges of the project grant the service role only `DELETE`, `TRUNCATE`, `REFERENCES`, and `TRIGGER` on a table, so the dispatcher needs its privileges named explicitly. The role bypasses the row-level security and the key never leaves the server.
 
 ## Privileges and transactional RPCs
 
@@ -624,6 +710,15 @@ Phase 6A public wrappers:
 
 - channels: `create_channel`, `update_channel`, `delete_channel`;
 - messages: `create_message`, `reply_to_message`, `update_message`, `delete_message`.
+
+Phase 6B public wrappers:
+
+- unit alerts: `create_unit_alert`;
+- inbox: `mark_notification_read`, `mark_all_notifications_read`;
+- preferences: `upsert_notification_preferences`;
+- push tokens: `register_push_token`, `delete_push_token`.
+
+The Phase 6B implementations re-resolve the actor from `auth.uid()` and the role from the target production. `private.create_unit_alert` requires the `alerts.manage` capability and fans the alert out to the other members of the production in the same transaction. `private.mark_notification_read` and `private.mark_all_notifications_read` only touch the rows of the caller, and a notification of another member is reported as "not found" rather than as a permission error. `private.register_push_token` hands an existing token over to the current user, and `private.delete_push_token` refuses a caller who does not own the token.
 
 The Phase 6A implementations re-resolve the actor from `auth.uid()` and the role from the target production. `private.assert_can_post_in_channel` is the single place where the posting rule is applied: it requires `channels.read` and, for an `ANNOUNCEMENTS` channel, `channels.manage` as well. The message update and delete implementations resolve the author from the stored row and refuse a caller who is not the author, so the API never trusts a caller-supplied author. The channel and message delete RPCs return the deleted identifier as `uuid`.
 
@@ -679,6 +774,12 @@ Phase 6A mutations write both rows through the same private audit writer:
 
 A thread reply is recorded as a `message.created` action whose payload carries the parent message ID.
 
+Phase 6B writes both rows through the same private audit writer for the unit-alert broadcast:
+
+- `unit_alert.created`.
+
+The notification rows themselves are not audited: a message notification is a consequence of an already-audited message, and an inbox is personal data that is read and removed by its owner.
+
 ## Storage
 
 The Phase 2 migration creates the private `casting-photos` Supabase Storage bucket:
@@ -712,7 +813,7 @@ Cloudflare R2 and Google Drive are not configured or implemented.
 
 ## Capability mapping
 
-`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Assigned-scope task and schedule capabilities are intentionally separate from broad reads. Phase 3 shooting capabilities are `shooting.read`, `shooting.manage`, and `shots.approve`; Phase 4 cut list capabilities are `edit.read` and `edit.manage`. Phase 5 capabilities are `budgets.read`, `budgets.manage`, `expenses.submit`, and `expenses.review`. Phase 5B capabilities are `moodboards.read` and `moodboards.manage`; they already existed in the matrix, so Phase 5B did not change it. The role matrix is documented in `ARCHITECTURE.md` and `SECURITY.md`.
+`private.role_has_capability(role, capability)` is the PostgreSQL mirror of `PRODUCTION_ROLE_CAPABILITIES` in `@sampada/types`. Owners have every capability. Producers have every capability except `production.delete`. Assigned-scope task and schedule capabilities are intentionally separate from broad reads. Phase 3 shooting capabilities are `shooting.read`, `shooting.manage`, and `shots.approve`; Phase 4 cut list capabilities are `edit.read` and `edit.manage`. Phase 5 capabilities are `budgets.read`, `budgets.manage`, `expenses.submit`, and `expenses.review`. Phase 5B capabilities are `moodboards.read` and `moodboards.manage`; they already existed in the matrix, so Phase 5B did not change it. Phase 6A capabilities are `channels.read` and `channels.manage`; they already existed in the matrix, so Phase 6A did not change it. Phase 6B adds `alerts.manage`, which only an owner and a producer hold. The role matrix is documented in `ARCHITECTURE.md` and `SECURITY.md`.
 
 The Phase 5 capability assignment is deliberately narrow:
 
@@ -744,6 +845,16 @@ The Phase 6A capability assignment:
 | every other role | yes             | no                |
 
 `channels.read` is held by every production role, so any member can read a channel and post in a `GENERAL` channel. `channels.manage` is held only by an owner and a producer, so only they can create, update, or delete a channel and post in an `ANNOUNCEMENTS` channel. The capabilities already existed in the Phase 1 matrix, so Phase 6A did not change it.
+
+The Phase 6B capability assignment:
+
+| Role             | `alerts.manage` |
+| ---------------- | --------------- |
+| `OWNER`          | yes             |
+| `PRODUCER`       | yes             |
+| every other role | no              |
+
+`alerts.manage` is the only new capability of Phase 6B. It guards the unit-alert broadcast, so only the production leadership can reach the whole unit. Reading the inbox and the alert list needs no extra capability: the inbox is personal, and the alert list is already inside the production.
 
 ## Migrations
 
@@ -785,6 +896,10 @@ Migration files:
 27. `20261214110500_phase6_communication_rpcs.sql`
 28. `20261214111000_phase6_communication_grants.sql`
 29. `20261214111500_phase6a_hosted_catchup.sql`
+30. `20261214120000_phase6b_notification_workflow.sql`
+31. `20261214120500_phase6b_notification_rpcs.sql`
+32. `20261214121000_phase6b_notification_grants.sql`
+33. `20261214121500_phase6b_hosted_catchup.sql`
 
 The third migration supersedes earlier public function implementations with the final private/public transactional split. The fourth consolidates equivalent audit/event read policies without changing access semantics. The fifth adds Phase 2 tables, enums, indexes, constraints, capability/scope helpers, RPCs, RLS, audit/event writes, and the private casting-photo bucket.
 
@@ -809,6 +924,10 @@ The twenty-fifth migration is an idempotent catch-up for the hosted project. It 
 Migrations 26-28 add the Phase 6A communication workflow: the `channels` and `messages` tables with the `channel_type` enum, the unique channel-name index, the composite foreign keys, the reply-count trigger, the `clock_timestamp()` updated-at trigger, and the extended production cleanup; the channel, message, and reply RPCs with the shared `private.assert_can_post_in_channel` helper; and the grants, RLS policies, and Realtime publication membership.
 
 The twenty-ninth migration is an idempotent catch-up for the hosted project. It replays the complete Phase 6A schema, RPCs, grants, and Realtime membership in one file, using the same statement shapes as the Phase 5B catch-up. All eighteen function bodies it replays are byte-identical to the corresponding definitions in migrations 26-27; `scripts/build-phase6a-hosted-catchup.py` generates the file and fails the build when a body drifts. It has been applied to the hosted project over the Postgres connection after a `pg_dump` schema-and-data backup.
+
+Migrations 30-32 add the Phase 6B notification workflow: the `notifications`, `notification_preferences`, `unit_alerts`, and `push_tokens` tables with the `notification_kind`, `alert_severity`, and `push_platform` enums, the indexes, the uniqueness constraints, the message-notification trigger, and the extended production cleanup; the unit-alert, read-marker, preference, and push-token RPCs; and the grants, RLS policies, the narrow `service_role` grants of the push dispatcher, and the Realtime publication membership.
+
+The thirty-third migration is an idempotent catch-up for the hosted project. It replays the complete Phase 6B schema, RPCs, grants, and Realtime membership in one file, using the same statement shapes as the Phase 6A catch-up. All fourteen function bodies it replays are byte-identical to the corresponding definitions in migrations 30-31; `scripts/build-phase6b-hosted-catchup.py` generates the file and fails the build when a body drifts. It has been applied to the hosted project over the Postgres connection after a `pg_dump` schema-and-data backup.
 
 Migrations are append-only after they have been applied to a shared environment.
 
@@ -853,7 +972,7 @@ pnpm db:test
 - production cleanup deletes edit entries before takes and shots;
 - `edit_entries` is a member of the `supabase_realtime` publication.
 
-The local `pnpm db:test` run covers all seven files with 356 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3, Phase 4, Phase 5, Phase 5B, and Phase 6A files run with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
+The local `pnpm db:test` run covers all eight files with 416 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3, Phase 4, Phase 5, Phase 5B, Phase 6A, and Phase 6B files run with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
 
 `supabase/tests/phase5_finance_workflow.test.sql` uses pgTAP and verifies:
 
@@ -894,10 +1013,27 @@ The local `pnpm db:test` run covers all seven files with 356 pgTAP assertions. C
 - production cleanup deletes messages before channels;
 - the two Phase 6A tables are members of the `supabase_realtime` publication.
 
+`supabase/tests/phase6b_notification_workflow.test.sql` uses pgTAP and verifies:
+
+- the `notifications`, `notification_preferences`, `unit_alerts`, and `push_tokens` schemas, the three enums, the uniqueness constraints, and the check constraints;
+- public wrappers are `security invoker`, private implementations are `security definer`, and both use a fixed empty `search_path`;
+- direct authenticated writes are denied while `SELECT` is granted;
+- the inbox isolation: a member reads only their own notifications, and a notification of another member is reported as "not found";
+- the capability gate for `alerts.manage` across owner/producer/crew roles;
+- the message-notification trigger: a message raises a notification for the other members and never for the author;
+- the preference rules: the defaults of a member without a stored row, the stored preferences, and the opt-out of a kind;
+- the unit-alert broadcast and its fan-out;
+- the push-token rules: the unique token, the handover to the member that signs in last, and the owner-only removal;
+- the audit row of the unit alert;
+- production cleanup deletes the notifications before the unit alerts and the preferences;
+- the narrow `service_role` grants of the push dispatcher, including that the service role may not create a notification;
+- the `notifications` table is a member of the `supabase_realtime` publication.
+
 ## Current limitations
 
 - The local database is fully migrated and tested. The hosted project received `20261213093000_phase3_hosted_catchup.sql` and `20261213100000_phase3_private_grants.sql` over the Postgres connection after a `pg_dump` schema-and-data backup, and its Phase 3 contract was verified in place (RPC signatures, security attributes, execute grants, approval idempotency, cleanup consolidation, and a rolled-back CRUD/authorization round trip). The hosted path was then exercised over HTTP — hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes — and every verification record was deleted afterwards, so hosted operational row counts are unchanged. The append-only audit trail keeps the verification rows by design, with `production_id` set to `NULL` for the deleted verification productions. Phase 4 was applied the same way: `20261213120000_phase4_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` backup, the Phase 4 contract was verified in place (enum, table, RLS policy, Realtime membership, RPC wrappers, execute grants, capability matrix, and cleanup order), and the hosted HTTP path was exercised for cut list creation, duplicate rejection, listing, filtering, update, CSV/EDL summaries, and deletion before the verification records were removed. The hosted database is not managed by the Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL and recorded here. Phase 6A was applied the same way: `20261214111500_phase6a_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` backup, the Phase 6A contract was verified in place (the enum, the two tables, the RLS policies, the Realtime membership, the RPC wrappers, the execute grants, the capability matrix, the reply-count trigger, and the cleanup order), and the hosted HTTP path was exercised for channel creation, duplicate rejection, listing, a message, a thread reply, the maintained reply count, a message edit, the thread-depth rejection, a post in an announcements channel, the audit trail, and the cleanup before the verification records were removed.
-- `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, and `moodboard_cards` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet. The Phase 6A `channels` and `messages` tables are published and **are** subscribed by the web client, scoped to the active production.
+- `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, and `moodboard_cards` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet. The Phase 6A `channels` and `messages` tables and the Phase 6B `notifications` table are published and **are** subscribed by the web client, scoped to the active production.
+- The Phase 6B notification workflow was applied to the hosted project the same way: `20261214121500_phase6b_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` backup, the Phase 6B contract was verified in place (the three enums, the four tables, the RLS policies, the Realtime membership, the RPC wrappers, the execute grants, the narrow `service_role` grants, the capability matrix, and the cleanup order), and the hosted HTTP path was exercised for the preference defaults and update, the message notification, the unread count, the read markers, the unit-alert broadcast, the capability denial, the inbox isolation, the push-token registration and masking, the unconfigured push dispatch, and the cleanup before the verification records were removed. The real Expo push endpoint was exercised as well: a fake device token was rejected with `DeviceNotRegistered` and the dispatcher removed the dead token, and the notification was correctly not marked as pushed.
 - Clip filenames are recorded metadata only; no media files are uploaded or stored.
 - Casting photos, expense receipts, and moodboard images use local Supabase Storage only; R2 and Google Drive remain deferred.
 - The database role/capability matrix and TypeScript map must be updated together.

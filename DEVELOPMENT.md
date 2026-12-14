@@ -58,7 +58,7 @@ pnpm db:stop
 pnpm db:reset
 ```
 
-`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, the Phase 3 shooting workflow, the Phase 4 editorial cut list, the Phase 5A finance domain, the Phase 5B moodboard canvas, and the Phase 6A communication workflow), and applies `supabase/seed.sql`.
+`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, the Phase 3 shooting workflow, the Phase 4 editorial cut list, the Phase 5A finance domain, the Phase 5B moodboard canvas, the Phase 6A communication workflow, and the Phase 6B notification workflow), and applies `supabase/seed.sql`.
 
 Check status, logs, schema health, and migration drift:
 
@@ -103,8 +103,9 @@ The repository currently contains:
 - the complete Phase 5A `/api/v1` finance backend (budget sandbox, shot VFX estimates, departmental budgets, expense claims, private receipts);
 - the complete Phase 5B `/api/v1` moodboard backend (boards, image/text/colour-swatch cards, the grid-snapped drag path, optimistic concurrency, private images);
 - the complete Phase 6A `/api/v1` communication backend (channels, messages, two-level threads, the announcements rule, the author-only message rule);
-- Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A methods in the shared `@sampada/api-client`;
-- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, shooting, the editorial cut list, budgets, expenses, moodboards, and channels.
+- the complete Phase 6B `/api/v1` notification backend (the personal inbox, the notification preferences, the unit-alert broadcast, the push tokens, and the Expo push delivery);
+- Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, Phase 6A, and Phase 6B methods in the shared `@sampada/api-client`;
+- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, shooting, the editorial cut list, budgets, expenses, moodboards, channels, and notifications.
 
 The screens use the same client methods as other API consumers. Browser E2E is covered locally by the Playwright suite; physical-device verification remains outstanding.
 
@@ -146,9 +147,11 @@ Current unit coverage includes:
 - the VFX budget sandbox projection (which shot methods contribute, contingency handling, and the over-cap flags);
 - the finance payload builders and the expense-claim receipt cleanup on deletion;
 - the moodboard payload builders, the shared grid snap, the zoom clamp, the moodboard service capability gates and partial-update merging, and the moodboard image cleanup on card and board deletion;
-- the channel and message payload builders, the channel service capability gates, and the partial-update merging of a channel.
+- the channel and message payload builders, the channel service capability gates, and the partial-update merging of a channel;
+- the notification payload builders, the notification service capability gates, the preference merging and defaults, and the push-token masking;
+- the Expo push transport (the ticket handling and the transport failures) and the push dispatcher (the preference skip, the dead-token removal, and the push marker).
 
-The Phase 2/Phase 3/Phase 4/Phase 5A/Phase 5B/Phase 6A production-management module has focused unit tests across its service, repository, payload, and summary files, covering partial-update merging, capability gating, RPC argument construction, and summary formatting.
+The Phase 2/Phase 3/Phase 4/Phase 5A/Phase 5B/Phase 6A/Phase 6B production-management module has focused unit tests across its service, repository, payload, and summary files, covering partial-update merging, capability gating, RPC argument construction, and summary formatting.
 
 ### Database tests
 
@@ -167,6 +170,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - Phase 5A `production_budgets`/`departments`/`expense_claims` schema, both enums, the seeded departments, capability gates, the expense-claim state machine, receipt metadata, and the cleanup order that removes claims before departments;
 - Phase 5B `moodboards`/`moodboard_cards` schema, the card-type enum, capability gates, the grid snap, the optimistic-concurrency rejection, the storage policies, and the cleanup order that removes cards before boards;
 - Phase 6A `channels`/`messages` schema, the `channel_type` enum, the unique channel name, the capability gates, the announcements rule, the author-only message rule, the two-level thread rule, the maintained reply count, and the cleanup order that removes messages before channels;
+- Phase 6B `notifications`/`notification_preferences`/`unit_alerts`/`push_tokens` schema, the three enums, the capability gates, the inbox isolation, the preference rules, the push-token ownership and handover, the narrow `service_role` grants of the dispatcher, and the cleanup order that removes the notifications before the alerts;
 - `security invoker` public wrappers and `security definer` private implementations;
 - direct-write denial;
 - crew self-scope and availability ownership;
@@ -175,7 +179,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - planning-scene ownership and cross-production reference rejection;
 - nested call-sheet replacement, duplication, conflicts, and transactional audit/event writes.
 
-The current local run covers seven SQL files with 356 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
+The current local run covers eight SQL files with 416 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
 
 ### API integration tests
 
@@ -186,6 +190,18 @@ pnpm test:integration
 ```
 
 The suite invokes the real route handlers through the shared typed client. It runs against the local Supabase stack: `apps/web/.env.integration.local` (git-ignored) is loaded before `.env.local`, so the local URL and publishable key win even when `.env.local` targets another project. It creates real local Auth users and verifies:
+
+The push-delivery suite additionally needs the **service-role key of the local stack**, because the dispatcher reads the notification rows with it. Add it to `apps/web/.env.integration.local`:
+
+```bash
+supabase status -o env | grep SECRET_KEY
+```
+
+```bash
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_...
+```
+
+Without it the suite fails loudly instead of skipping the proof, because a push delivery that cannot read the rows is exactly the defect the suite exists to catch.
 
 ### Phase 1
 
@@ -234,7 +250,11 @@ The suite covers:
 - the colour-swatch card edit, the card deletion, and the board deletion (Phase 5B);
 - channel creation, message posting, and the persisted message after a reload (Phase 6A);
 - a thread reply and the maintained reply count (Phase 6A);
-- the channel deletion and the empty state it leaves behind (Phase 6A).
+- the channel deletion and the empty state it leaves behind (Phase 6A);
+- the notification centre of a production and the default preferences (Phase 6B);
+- the unit-alert broadcast and the persisted alert after a reload (Phase 6B);
+- the saved notification preferences after a reload (Phase 6B);
+- the push-device registration, the masked token, and the removal of the device (Phase 6B).
 
 ### Phase 2
 
@@ -293,7 +313,18 @@ The suite covers:
 - the author-only rule for a message edit and a message delete;
 - the channel deletion and the cascade to its messages.
 
-The suite contains 60 focused tests across the Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A files.
+### Phase 6B
+
+- authentication and production isolation for notifications, unit alerts, and preferences;
+- the message notification for the other members of a production, and the empty inbox of the author;
+- the unread count, the single read marker, and the bulk read marker;
+- the default preferences of a member without a stored row, and the preference update;
+- the preference opt-out that stops the next notification;
+- the unit-alert broadcast, the denial without `alerts.manage`, and the alert list;
+- the push-token registration, the masked response, the handover to the member that signs in last, and the owner-only removal;
+- the push delivery against the real database: a pending notification reaches the device of the recipient, an unregistered token is removed, and a member without push notifications is skipped.
+
+The suite contains 77 focused tests across the Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, Phase 6A, and Phase 6B files.
 
 The suite cleans up created productions. Local Auth users created by the test remain in the local Auth schema; `db:reset` removes them.
 
@@ -348,6 +379,25 @@ eas env:create --environment production --name EXPO_PUBLIC_SUPABASE_PUBLISHABLE_
 An iOS device build needs an Apple Developer account and the app identifier
 `com.sampada.portal` registered with Expo; the CLI provisions the distribution
 certificate and the provisioning profile from the EAS credentials store.
+
+The push notifications of the mobile app need two server-side variables in the
+deployment that serves the API, not in the EAS build profile:
+
+```bash
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_...   # reads the notification rows of the recipients
+EXPO_ACCESS_TOKEN=...                     # authenticates the push requests at Expo
+```
+
+Without `SUPABASE_SERVICE_ROLE_KEY` the dispatch route answers
+`503 CONFIGURATION_ERROR` with an explicit message instead of pretending that
+the notifications were delivered. `EXPO_ACCESS_TOKEN` is optional: without it
+Expo uses the credentials of the project that owns the token.
+
+The mobile client registers a device token through
+`POST /api/v1/notifications/push-tokens`. The token is read with
+`Notifications.getExpoPushTokenAsync()` and needs a physical device; on a
+simulator the client reports that a physical device is required instead of
+sending a placeholder token.
 
 ## OpenAPI changes
 
@@ -449,7 +499,7 @@ pnpm --filter @sampada/mobile build
 
 The mobile app uses the same API base URL and Supabase publishable key as web. Its persisted Supabase session is stored in Expo SecureStore, not AsyncStorage.
 
-The mobile app exposes Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A production-management resource screens (including the **Shooting**, **Edit**, **Budget**, **Expenses**, **Moodboards**, and **Channels** resources) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
+The mobile app exposes Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, Phase 6A, and Phase 6B production-management resource screens (including the **Shooting**, **Edit**, **Budget**, **Expenses**, **Moodboards**, **Channels**, and **Notifications** resources) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
 
 ## Troubleshooting
 
@@ -493,6 +543,22 @@ Check the channel type. A post in an `ANNOUNCEMENTS` channel requires `channels.
 ### A message edit or delete returns `403 FORBIDDEN`
 
 Only the author of a message can change or remove it. The database resolves the author from the stored row, so the client cannot change the author of a message.
+
+### The push dispatch returns `503 CONFIGURATION_ERROR`
+
+The server that serves the API has no `SUPABASE_SERVICE_ROLE_KEY`. The dispatcher needs it to read the notification rows of the recipients. Set it in the server environment; the key is server-only and must never be exposed through a `NEXT_PUBLIC_*` variable.
+
+### A push device is registered but nothing arrives on the phone
+
+The device token comes from `Notifications.getExpoPushTokenAsync()` and needs a physical device with the Expo Go app or a development build. Check that the server has `SUPABASE_SERVICE_ROLE_KEY` and, for a higher Expo quota, `EXPO_ACCESS_TOKEN`. A token that Expo reports as `DeviceNotRegistered` is removed from the database, so register the device again after the app is reinstalled.
+
+### A unit alert returns `403 FORBIDDEN`
+
+Broadcasting a unit alert requires `alerts.manage`, which only an owner and a producer hold. Reading the inbox and the alert list needs no extra capability.
+
+### A notification of another member returns `404 NOT_FOUND`
+
+The inbox is personal: the database returns only the notifications of the authenticated caller. The API reports a notification of another member as "not found" so it does not disclose that it exists.
 
 ### A `CREW_MEMBER` receives `403` for a list endpoint
 

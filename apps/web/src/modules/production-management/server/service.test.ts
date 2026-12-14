@@ -7,9 +7,13 @@ import type {
   MessageDto,
   MoodboardCardDto,
   MoodboardDto,
+  NotificationDto,
+  NotificationPreferenceDto,
+  PushTokenDto,
   ShotDto,
   TakeDto,
   TaskDto,
+  UnitAlertDto,
 } from "@sampada/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -310,6 +314,71 @@ function moodboardCardFixture(
   };
 }
 
+function notificationPreferenceFixture(
+  overrides: Partial<NotificationPreferenceDto> = {},
+): NotificationPreferenceDto {
+  return {
+    id: "50505050-5050-4505-8505-505050505050",
+    userId: "user-id",
+    productionId,
+    messageNotifications: true,
+    unitAlertNotifications: true,
+    pushNotifications: true,
+    inAppNotifications: true,
+    createdAt: "2026-12-14T00:00:00.000Z",
+    updatedAt: "2026-12-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function notificationFixture(
+  overrides: Partial<NotificationDto> = {},
+): NotificationDto {
+  return {
+    id: "51515151-5151-4151-8151-515151515151",
+    productionId,
+    recipientId: "user-id",
+    actorId: "other-user-id",
+    kind: "MESSAGE",
+    channelId,
+    messageId,
+    unitAlertId: null,
+    title: "Message in #Production talk",
+    body: "Call sheet is out.",
+    readAt: null,
+    pushedAt: null,
+    createdAt: "2026-12-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function unitAlertFixture(overrides: Partial<UnitAlertDto> = {}): UnitAlertDto {
+  return {
+    id: "52525252-5252-4252-8252-525252525252",
+    productionId,
+    title: "Weather hold",
+    body: "Shooting is delayed by two hours.",
+    severity: "CRITICAL",
+    createdBy: "user-id",
+    createdAt: "2026-12-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function pushTokenFixture(overrides: Partial<PushTokenDto> = {}): PushTokenDto {
+  return {
+    id: "53535353-5353-4353-8353-535353535353",
+    userId: "user-id",
+    platform: "ANDROID",
+    tokenSuffix: "••••abc123",
+    deviceName: "Pixel 9",
+    createdAt: "2026-12-14T00:00:00.000Z",
+    updatedAt: "2026-12-14T00:00:00.000Z",
+    lastSeenAt: "2026-12-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
 function createRepository(
   overrides: Partial<ProductionManagementRepositoryContract> = {},
 ): ProductionManagementRepositoryContract {
@@ -407,6 +476,18 @@ function createRepository(
     replyToMessage: vi.fn(async () => null),
     updateMessage: vi.fn(async () => null),
     deleteMessage: vi.fn(async () => null),
+    listNotifications: vi.fn(async () => ({ rows: [], total: 0 })),
+    countUnreadNotifications: vi.fn(async () => 0),
+    findNotification: vi.fn(async () => null),
+    markNotificationRead: vi.fn(async () => null),
+    markAllNotificationsRead: vi.fn(async () => 0),
+    findNotificationPreferences: vi.fn(async () => null),
+    upsertNotificationPreferences: vi.fn(async () => null),
+    listUnitAlerts: vi.fn(async () => ({ rows: [], total: 0 })),
+    createUnitAlert: vi.fn(async () => null),
+    listPushTokens: vi.fn(async () => []),
+    registerPushToken: vi.fn(async () => null),
+    deletePushToken: vi.fn(async () => null),
     ...overrides,
   } as ProductionManagementRepositoryContract;
 }
@@ -1403,5 +1484,177 @@ describe("ProductionManagementService", () => {
       messageId,
       "Location 4.",
     );
+  });
+
+  it("gates the notification reads on channels.read", async () => {
+    const repository = createRepository({
+      listNotifications: vi.fn(async () => ({
+        rows: [notificationFixture()],
+        total: 1,
+      })),
+      countUnreadNotifications: vi.fn(async () => 3),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    const notifications = await service.listNotifications(productionId, {
+      page: 1,
+      pageSize: 25,
+    });
+    const unread = await service.countUnreadNotifications(productionId);
+
+    expect(notifications.items).toHaveLength(1);
+    expect(unread).toBe(3);
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "channels.read",
+    );
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "channels.read",
+    );
+  });
+
+  it("gates the unit alerts on channels.read and the broadcast on alerts.manage", async () => {
+    const repository = createRepository({
+      listUnitAlerts: vi.fn(async () => ({
+        rows: [unitAlertFixture()],
+        total: 1,
+      })),
+      createUnitAlert: vi.fn(async () => unitAlertFixture()),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.listUnitAlerts(productionId, { page: 1, pageSize: 25 });
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "channels.read",
+    );
+
+    await service.createUnitAlert(productionId, {
+      title: "Weather hold",
+      body: "Shooting is delayed by two hours.",
+      severity: "CRITICAL",
+    });
+    expect(authorization.requireProductionCapability).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      "user-id",
+      productionId,
+      "alerts.manage",
+    );
+  });
+
+  it("returns the default preferences for a member without a stored row", async () => {
+    const repository = createRepository({
+      findNotificationPreferences: vi.fn(async () => null),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    const preferences = await service.getNotificationPreferences(productionId);
+
+    expect(preferences).toMatchObject({
+      userId: "user-id",
+      productionId,
+      messageNotifications: true,
+      unitAlertNotifications: true,
+      pushNotifications: true,
+      inAppNotifications: true,
+    });
+  });
+
+  it("merges a partial preference update with the stored preferences", async () => {
+    const current = notificationPreferenceFixture({
+      messageNotifications: true,
+      unitAlertNotifications: false,
+      pushNotifications: true,
+      inAppNotifications: false,
+    });
+    const repository = createRepository({
+      findNotificationPreferences: vi.fn(async () => current),
+      upsertNotificationPreferences: vi.fn(async () => current),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateNotificationPreferences(productionId, {
+      pushNotifications: false,
+    });
+
+    expect(repository.upsertNotificationPreferences).toHaveBeenCalledWith(
+      productionId,
+      {
+        messageNotifications: true,
+        unitAlertNotifications: false,
+        pushNotifications: false,
+        inAppNotifications: false,
+      },
+    );
+  });
+
+  it("registers a push token for the caller and returns the deleted id", async () => {
+    const token = pushTokenFixture();
+    const repository = createRepository({
+      registerPushToken: vi.fn(async () => token),
+      deletePushToken: vi.fn(async () => token.id),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.registerPushToken({
+      token: "ExponentPushToken[test]",
+      platform: "ANDROID",
+      deviceName: "Pixel 9",
+    });
+    await expect(service.deletePushToken(token.id)).resolves.toEqual({
+      id: token.id,
+    });
+
+    expect(repository.registerPushToken).toHaveBeenCalledWith({
+      token: "ExponentPushToken[test]",
+      platform: "ANDROID",
+      deviceName: "Pixel 9",
+    });
+  });
+
+  it("reports a missing push token instead of pretending the removal worked", async () => {
+    const repository = createRepository({
+      deletePushToken: vi.fn(async () => null),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await expect(
+      service.deletePushToken("53535353-5353-4353-8353-535353535353"),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
   });
 });

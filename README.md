@@ -1,6 +1,6 @@
 # SAMPADA PORTAL
 
-SAMPADA PORTAL is an API-first, production-isolated workspace for cinema production teams. The repository contains the implemented **Phase 1: Foundation**, **Phase 2: Production Management**, **Phase 3: Shooting Workflow**, **Phase 4: Editorial Cut List**, **Phase 5A: Finance and budgets**, **Phase 5B: Moodboard canvas**, and **Phase 6A: Channels, messages, and threads** backend described in `docs/SAMPADA_PORTAL_DEVELOPER_SPEC.md`.
+SAMPADA PORTAL is an API-first, production-isolated workspace for cinema production teams. The repository contains the implemented **Phase 1: Foundation**, **Phase 2: Production Management**, **Phase 3: Shooting Workflow**, **Phase 4: Editorial Cut List**, **Phase 5A: Finance and budgets**, **Phase 5B: Moodboard canvas**, **Phase 6A: Channels, messages, and threads**, and **Phase 6B: Notifications, unit alerts, and push delivery** backend described in `docs/SAMPADA_PORTAL_DEVELOPER_SPEC.md`.
 
 ## Implemented scope
 
@@ -86,18 +86,31 @@ Phase 5B does **not** add realtime collaboration or live cursors: the board is r
 
 Phase 6A does **not** add notifications or push delivery: those are Phase 6B. The Realtime subscription covers the channels and the messages of the active production only; a thread is still limited to two levels.
 
+### Phase 6B — Notifications, unit alerts, and push delivery
+
+- a personal in-app inbox: every notification belongs to one recipient and carries the kind (`MESSAGE` or `UNIT_ALERT`), the actor, the title, the body, a read marker, and a push marker;
+- a personal inbox in the strict sense: the database select policy is `recipient_id = auth.uid()`, so a member never sees another member's inbox, and a notification of another member is reported as `404 NOT_FOUND`;
+- per-production notification preferences with four independent switches (message notifications, unit-alert notifications, push notifications, and in-app notifications). A member without a stored row has the effective defaults (everything on);
+- production-wide unit alerts with a title, a body, and a severity (`INFO`, `WARNING`, or `CRITICAL`), guarded by the new `alerts.manage` capability, which only an owner and a producer hold;
+- notifications raised **by the database**: the trigger that follows a message insert and the unit-alert broadcast write one notification per other member, and both read the preferences of the recipient in the same transaction, so a member that turned a kind off is not notified at all;
+- device push registrations with a unique token that is handed over when the device signs in as another user. The API returns only a masked suffix of the token, never the credential itself;
+- a real push delivery: the dispatcher posts to the Expo push service, counts every ticket, marks the notifications that Expo accepted as pushed, and removes a token that Expo reports as unregistered. A server without the push configuration answers `503 CONFIGURATION_ERROR` with an explicit message instead of a fake success;
+- `/api/v1` notification, unread-count, read-marker, preference, unit-alert, and push-token endpoints, shared typed-client methods, OpenAPI schemas, a web notification screen, and a mobile notification resource.
+
+Phase 6B does **not** add email delivery, a push scheduler, or a verified delivery to a physical device: the transport was exercised against the real Expo endpoint with a synthetic token, which proves the rejection path and the dead-token cleanup. A delivery to a real phone needs a physical device with an Expo token.
+
 ## Current client status
 
-| Layer                                       | Status                                                                                                                      |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Database schema, RLS, RPCs, and audit trail | Phase 1–6A implemented and locally verified                                                                                 |
-| `/api/v1` production-management endpoints   | Phase 1–6A implemented and locally verified                                                                                 |
-| Shared `@sampada/api-client` methods        | Phase 1–6A implemented and typechecked                                                                                      |
-| Visible web screens                         | Phase 1–6A production-management workflows implemented                                                                      |
-| Visible mobile screens                      | Phase 1–6A production-management workflows implemented                                                                      |
-| Hosted Supabase/Auth                        | Reachable; Phase 6A schema applied and verified, and the hosted Auth → PostgREST → `/api/v1` path exercised                 |
-| Browser E2E                                 | Playwright suite for sign-up, productions, crew, tasks, shooting, the cut list, budgets, expenses, moodboards, and channels |
-| Native-device runs                          | Not run                                                                                                                     |
+| Layer                                       | Status                                                                                                                                     |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Database schema, RLS, RPCs, and audit trail | Phase 1–6B implemented and locally verified                                                                                                |
+| `/api/v1` production-management endpoints   | Phase 1–6B implemented and locally verified                                                                                                |
+| Shared `@sampada/api-client` methods        | Phase 1–6B implemented and typechecked                                                                                                     |
+| Visible web screens                         | Phase 1–6B production-management workflows implemented                                                                                     |
+| Visible mobile screens                      | Phase 1–6B production-management workflows implemented                                                                                     |
+| Hosted Supabase/Auth                        | Reachable; Phase 6B schema applied and verified, and the hosted Auth → PostgREST → `/api/v1` path exercised                                |
+| Browser E2E                                 | Playwright suite for sign-up, productions, crew, tasks, shooting, the cut list, budgets, expenses, moodboards, channels, and notifications |
+| Native-device runs                          | Not run                                                                                                                                    |
 
 The web and mobile applications consume the same shared client methods. Browser E2E is covered locally by the Playwright suite; physical-device verification remains outstanding.
 
@@ -121,7 +134,7 @@ packages/
   config/     Shared TypeScript configuration
   design-tokens/ Shared monochrome design tokens
 supabase/
-  migrations/ Ordered Phase 1-6A SQL migrations
+  migrations/ Ordered Phase 1-6B SQL migrations
   tests/      pgTAP RLS, authorization, and isolation tests
 docs/
   openapi.yaml
@@ -129,6 +142,7 @@ docs/
 scripts/
   build-phase5b-hosted-catchup.py
   build-phase6a-hosted-catchup.py
+  build-phase6b-hosted-catchup.py
 ```
 
 ## Local setup
@@ -191,7 +205,7 @@ pnpm openapi:generate
 pnpm db:types
 ```
 
-The local integration suite creates real Auth users and invokes the route handlers through the shared typed client. It covers Phase 1 identity/membership flows, Phase 2 production isolation/CRUD/private photo storage/call-sheet replacement/assigned-scope behavior, Phase 3 shot/take CRUD, approval capability checks, and production isolation, Phase 4 cut list CRUD, capability checks, summary exports, and production isolation, Phase 5A budget/department/expense CRUD, the receipt upload, the claim review lifecycle, and production isolation, Phase 5B moodboard/card CRUD, the grid-snapped move, the stale-version conflict, the private image upload, and production isolation, and Phase 6A channel/message/thread CRUD, the duplicate-channel conflict, the announcements rule, the author-only message rule, and production isolation. It runs against the local Supabase stack: `apps/web/.env.integration.local` (git-ignored) is loaded before `apps/web/.env.local`, so the local URL and publishable key win even when `.env.local` targets another project.
+The local integration suite creates real Auth users and invokes the route handlers through the shared typed client. It covers Phase 1 identity/membership flows, Phase 2 production isolation/CRUD/private photo storage/call-sheet replacement/assigned-scope behavior, Phase 3 shot/take CRUD, approval capability checks, and production isolation, Phase 4 cut list CRUD, capability checks, summary exports, and production isolation, Phase 5A budget/department/expense CRUD, the receipt upload, the claim review lifecycle, and production isolation, Phase 5B moodboard/card CRUD, the grid-snapped move, the stale-version conflict, the private image upload, and production isolation, Phase 6A channel/message/thread CRUD, the duplicate-channel conflict, the announcements rule, the author-only message rule, and production isolation, and Phase 6B notification/unit-alert/preference/push-token flows, the inbox isolation, the capability denial, and the push delivery against the real database. It runs against the local Supabase stack: `apps/web/.env.integration.local` (git-ignored) is loaded before `apps/web/.env.local`, so the local URL and publishable key win even when `.env.local` targets another project. The push-delivery suite additionally needs the service-role key of the local stack; see `DEVELOPMENT.md`.
 
 ## Phase 1 workflows
 
@@ -300,6 +314,24 @@ A message can only be edited or deleted by its author. The database resolves the
 
 The web app exposes the workflow at `/productions/{productionId}/channels`, with a live Realtime subscription on the channels and the messages of the active production; the mobile app exposes it as the **Channels** resource on the production hub.
 
+## Phase 6B API workflows
+
+Most Phase 6B routes are under `/api/v1/productions/{productionId}`:
+
+- `/notifications` for the inbox of the caller, `/notifications/unread-count` for the unread count, `/notifications/{notificationId}` to read and to mark one notification as read, and `/notifications/read-all` for the bulk marker;
+- `/notification-preferences` for the four preference switches of the caller;
+- `/unit-alerts` for the unit-alert list and the broadcast;
+- `/notifications/push-dispatch` for the durable push delivery.
+
+The push-device routes are not production-scoped:
+
+- `/api/v1/notifications/push-tokens` for the list and the registration;
+- `/api/v1/notifications/push-tokens/{pushTokenId}` for the removal.
+
+Reading the inbox and the alert list requires `channels.read`, and broadcasting a unit alert requires `alerts.manage`, which only an owner and a producer hold. The inbox is personal: a member never sees another member's notifications, and a notification of another member is reported as `404 NOT_FOUND`. A push token is a device credential, so the API returns only a masked suffix of it and only its owner may remove it.
+
+The web app exposes the workflow at `/productions/{productionId}/notifications`; the mobile app exposes it as the **Notifications** resource on the production hub. The push delivery needs `SUPABASE_SERVICE_ROLE_KEY` and, optionally, `EXPO_ACCESS_TOKEN` in the environment of the server that hosts the API; without them the dispatch answers `503 CONFIGURATION_ERROR` with an explicit message.
+
 ## Design system
 
 The shared tokens use Manrope, square geometry, and the four-color palette:
@@ -312,7 +344,7 @@ The shared tokens use Manrope, square geometry, and the four-color palette:
 ## Documentation
 
 - `ARCHITECTURE.md` — system boundaries, request flow, and architectural decisions
-- `API.md` — API conventions and Phase 1-6A endpoints
+- `API.md` — API conventions and Phase 1-6B endpoints
 - `DATABASE.md` — schema, RLS, RPCs, audit history, and storage
 - `SECURITY.md` — trust boundaries and security controls
 - `DEVELOPMENT.md` — setup and day-to-day workflows
@@ -328,5 +360,7 @@ The Phase 5A finance domain was applied the same way: `supabase/migrations/20261
 The Phase 5B moodboard domain was applied the same way: `supabase/migrations/20261214101500_phase5b_hosted_catchup.sql` was run over the Postgres connection in a single transaction after a `pg_dump` schema-and-data backup. The hosted Phase 5B contract was verified in place (the two tables and the enum, RLS policies, the private `moodboard-images` bucket and its four storage policies, eight public wrappers over eight private implementations, the execute grants, the Realtime membership, the grid-snap helper, and the extended production cleanup), and the hosted HTTP path was exercised for board creation, card creation, a grid-snapped move, the stale-version conflict, a card edit, a private image upload with a signed URL, the audit trail, and the cleanup. Every verification record was removed afterwards, so hosted operational row counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `moodboards=0`, `moodboard_cards=0`, `moodboard image objects=0`).
 
 The Phase 6A communication domain was applied the same way: `supabase/migrations/20261214111500_phase6a_hosted_catchup.sql` was run over the Postgres connection in a single transaction after a `pg_dump` schema-and-data backup. The hosted Phase 6A contract was verified in place (the two tables and the `channel_type` enum, RLS policies, seven public wrappers over eight private implementations, the execute grants, the Realtime membership, the capability matrix, the reply-count trigger, and the extended production cleanup), and the hosted HTTP path was exercised for channel creation, the duplicate-channel conflict, the channel list, a message, a thread reply, the maintained reply count, a message edit, the thread-depth rejection, a post in an announcements channel, the audit trail, and the cleanup. Every verification record was removed afterwards, so hosted operational row counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `channels=0`, `messages=0`).
+
+The Phase 6B notification domain was applied the same way: `supabase/migrations/20261214121500_phase6b_hosted_catchup.sql` was run over the Postgres connection in a single transaction after a `pg_dump` schema-and-data backup. The hosted Phase 6B contract was verified in place (the three enums and the four tables, RLS policies, six public wrappers over seven private implementations, the execute grants, the narrow `service_role` grants of the push dispatcher, the Realtime membership, the capability matrix, and the extended production cleanup), and the hosted HTTP path was exercised for the preference defaults and update, the message notification, the unread count, the read markers, the unit-alert broadcast, the capability denial, the inbox isolation, the push-token registration and masking, the unconfigured push dispatch, the audit trail, and the cleanup. The real Expo push endpoint was exercised as well: a synthetic device token was rejected with `DeviceNotRegistered`, the dispatcher removed the dead token, and the notification was correctly not marked as pushed. Every verification record was removed afterwards, so hosted operational row counts are back to their pre-verification values (`productions=10`, `production_members=18`, `channels=0`, `messages=0`, `notifications=0`, `unit_alerts=0`, `notification_preferences=0`, `push_tokens=0`).
 
 Native-device verification has not been run; browser E2E is covered locally by the Playwright suite. Transactional invitation email is not implemented. Cloudflare R2 and Google Drive integrations remain deferred; the implemented casting-photo and expense-receipt flows use private Supabase Storage buckets.

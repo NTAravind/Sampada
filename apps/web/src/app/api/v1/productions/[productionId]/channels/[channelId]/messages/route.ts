@@ -6,6 +6,7 @@ import { apiSuccess, withApi } from "@/modules/api/core/errors";
 import { enforceRateLimit } from "@/modules/api/core/rate-limit";
 import { parseUuid, readJson, readQuery } from "@/modules/api/core/request";
 import { requireApiAuth } from "@/modules/auth/server";
+import { schedulePushDelivery } from "@/modules/notifications/server/schedule-delivery";
 import { ProductionManagementService } from "@/modules/production-management/server/service";
 
 type RouteParams = {
@@ -44,13 +45,18 @@ export async function POST(
     const { productionId, channelId } = await context.params;
     const input = await readJson(request, messageCreateSchema);
     const service = new ProductionManagementService(supabase, user.id);
-    return apiSuccess(
-      await service.createMessage(
-        parseUuid(productionId, "productionId"),
-        parseUuid(channelId, "channelId"),
-        input,
-      ),
-      201,
+    const resolvedProductionId = parseUuid(productionId, "productionId");
+    const message = await service.createMessage(
+      resolvedProductionId,
+      parseUuid(channelId, "channelId"),
+      input,
     );
+
+    // The message raised a notification for the other members of the
+    // production. The push delivery runs after the response, so a slow push
+    // service never delays the post.
+    schedulePushDelivery(resolvedProductionId);
+
+    return apiSuccess(message, 201);
   });
 }

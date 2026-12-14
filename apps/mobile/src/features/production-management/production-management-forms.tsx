@@ -1,4 +1,5 @@
 import type {
+  AlertSeverity,
   BudgetUpdateRequest,
   CallSheetCreateRequest,
   CallSheetStatus,
@@ -26,6 +27,8 @@ import type {
   MoodboardCardUpdateRequest,
   MoodboardCreateRequest,
   ProductionMethod,
+  PushTokenCreateRequest,
+  PushPlatform,
   SceneCreateRequest,
   SceneUpdateRequest,
   ShotCreateRequest,
@@ -38,6 +41,7 @@ import type {
   TaskStatus,
   TaskStepInput,
   TaskUpdateRequest,
+  UnitAlertCreateRequest,
 } from "@sampada/types";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -482,6 +486,39 @@ export function messageCreatePayload(
     throw new Error("The message must not be empty.");
   }
   return { body };
+}
+
+export function unitAlertCreatePayload(
+  values: Record<string, string>,
+): UnitAlertCreateRequest {
+  const title = (values.title ?? "").trim();
+  if (title.length === 0) {
+    throw new Error("The alert title must not be empty.");
+  }
+  const body = (values.body ?? "").trim();
+  if (body.length === 0) {
+    throw new Error("The alert body must not be empty.");
+  }
+  return {
+    title,
+    body,
+    severity: (values.severity ?? "INFO") as AlertSeverity,
+  };
+}
+
+export function pushTokenCreatePayload(
+  values: Record<string, string>,
+): PushTokenCreateRequest {
+  const token = (values.token ?? "").trim();
+  if (token.length < 8) {
+    throw new Error("The push token must be at least 8 characters.");
+  }
+  const deviceName = (values.deviceName ?? "").trim();
+  return {
+    token,
+    platform: (values.platform ?? "ANDROID") as PushPlatform,
+    deviceName: deviceName.length > 0 ? deviceName : null,
+  };
 }
 
 const styles = StyleSheet.create({

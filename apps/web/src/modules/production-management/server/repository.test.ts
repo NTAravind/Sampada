@@ -722,4 +722,81 @@ describe("ProductionManagementRepository", () => {
     expect(reply?.parentMessageId).toBe("ffffffff-ffff-4fff-8fff-ffffffffffff");
     expect(reply?.replyCount).toBe(0);
   });
+
+  it("masks the push token and never returns the stored credential", async () => {
+    const pushToken = {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      user_id: "88888888-8888-4888-8888-888888888888",
+      token: "ExponentPushToken[secret-value]",
+      platform: "ANDROID",
+      device_name: "Pixel 9",
+      created_at: "2026-12-14T00:00:00.000Z",
+      updated_at: "2026-12-14T00:00:00.000Z",
+      last_seen_at: "2026-12-14T00:00:00.000Z",
+    } as unknown as Database["public"]["Tables"]["push_tokens"]["Row"];
+
+    const terminal = {
+      order: vi.fn(() => terminal),
+      then: (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: [pushToken], error: null }).then(resolve),
+    };
+    const builder = {
+      select: vi.fn(() => terminal),
+      order: vi.fn(() => terminal),
+    };
+
+    const from = vi.fn(() => builder);
+    const repository = new ProductionManagementRepository({
+      from,
+    } as unknown as SupabaseClient<Database>);
+
+    const tokens = await repository.listPushTokens();
+
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]?.tokenSuffix).toBe("••••value]");
+    expect(JSON.stringify(tokens)).not.toContain("ExponentPushToken");
+  });
+
+  it("registers a push token through the register_push_token RPC", async () => {
+    const pushToken = {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      user_id: "88888888-8888-4888-8888-888888888888",
+      token: "ExponentPushToken[secret-value]",
+      platform: "IOS",
+      device_name: null,
+      created_at: "2026-12-14T00:00:00.000Z",
+      updated_at: "2026-12-14T00:00:00.000Z",
+      last_seen_at: "2026-12-14T00:00:00.000Z",
+    } as unknown as Database["public"]["Tables"]["push_tokens"]["Row"];
+
+    const rpc = vi.fn(
+      async (
+        ...arguments_: [string, Record<string, unknown>]
+      ): Promise<{
+        data: Database["public"]["Tables"]["push_tokens"]["Row"];
+        error: null;
+      }> => {
+        void arguments_;
+        return { data: pushToken, error: null };
+      },
+    );
+
+    const repository = new ProductionManagementRepository({
+      rpc,
+    } as unknown as SupabaseClient<Database>);
+
+    const registered = await repository.registerPushToken({
+      token: "ExponentPushToken[secret-value]",
+      platform: "IOS",
+      deviceName: null,
+    });
+
+    expect(rpc).toHaveBeenCalledWith("register_push_token", {
+      new_token: "ExponentPushToken[secret-value]",
+      new_platform: "IOS",
+      new_device_name: null,
+    });
+    expect(registered?.tokenSuffix).toBe("••••value]");
+    expect(registered?.deviceName).toBeNull();
+  });
 });

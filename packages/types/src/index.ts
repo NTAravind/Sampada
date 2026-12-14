@@ -47,6 +47,7 @@ export const PRODUCTION_CAPABILITIES = [
   "moodboards.manage",
   "channels.read",
   "channels.manage",
+  "alerts.manage",
 ] as const;
 
 export type ProductionCapability = (typeof PRODUCTION_CAPABILITIES)[number];
@@ -1391,4 +1392,118 @@ export interface MessageListQuery {
   page?: number;
   pageSize?: number;
   sort?: "createdAt" | "updatedAt";
+}
+
+/**
+ * The kind of a notification.
+ *
+ * `MESSAGE` is raised when a member posts in a channel. `UNIT_ALERT` is
+ * raised when a producer broadcasts a unit-wide alert.
+ */
+export const NOTIFICATION_KINDS = ["MESSAGE", "UNIT_ALERT"] as const;
+
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/** How prominently a unit alert is presented. */
+export const ALERT_SEVERITIES = ["INFO", "WARNING", "CRITICAL"] as const;
+
+export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
+
+/** The platform of a registered device push token. */
+export const PUSH_PLATFORMS = ["IOS", "ANDROID"] as const;
+
+export type PushPlatform = (typeof PUSH_PLATFORMS)[number];
+
+/** The inclusive bounds of the length of a unit-alert title. */
+export const UNIT_ALERT_TITLE_MAX_LENGTH = 120;
+
+/** The inclusive bounds of the length of a unit-alert body. */
+export const UNIT_ALERT_BODY_MAX_LENGTH = 2000;
+
+/** The inclusive bounds of the length of a push token. */
+export const PUSH_TOKEN_MIN_LENGTH = 8;
+
+export interface NotificationDto {
+  id: string;
+  productionId: string;
+  recipientId: string;
+  actorId: string | null;
+  kind: NotificationKind;
+  channelId: string | null;
+  messageId: string | null;
+  unitAlertId: string | null;
+  title: string;
+  body: string;
+  readAt: string | null;
+  pushedAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationPreferenceDto {
+  id: string;
+  userId: string;
+  productionId: string;
+  messageNotifications: boolean;
+  unitAlertNotifications: boolean;
+  pushNotifications: boolean;
+  inAppNotifications: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UnitAlertDto {
+  id: string;
+  productionId: string;
+  title: string;
+  body: string;
+  severity: AlertSeverity;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface PushTokenDto {
+  id: string;
+  userId: string;
+  platform: PushPlatform;
+  /**
+   * The masked token. The stored token is a credential that can address the
+   * device, so only a suffix of it is returned to the client.
+   */
+  tokenSuffix: string;
+  deviceName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastSeenAt: string;
+}
+
+export interface NotificationListQuery {
+  page?: number;
+  pageSize?: number;
+  kind?: NotificationKind;
+  unreadOnly?: boolean;
+}
+
+export interface UnitAlertListQuery {
+  page?: number;
+  pageSize?: number;
+  severity?: AlertSeverity;
+}
+
+export interface NotificationPreferenceUpdateRequest {
+  messageNotifications?: boolean;
+  unitAlertNotifications?: boolean;
+  pushNotifications?: boolean;
+  inAppNotifications?: boolean;
+}
+
+export interface UnitAlertCreateRequest {
+  title: string;
+  body: string;
+  severity?: AlertSeverity;
+}
+
+export interface PushTokenCreateRequest {
+  token: string;
+  platform: PushPlatform;
+  deviceName?: string | null;
 }

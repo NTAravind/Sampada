@@ -941,6 +941,127 @@ export type Database = {
           },
         ]
       }
+      notification_preferences: {
+        Row: {
+          created_at: string
+          id: string
+          in_app_notifications: boolean
+          message_notifications: boolean
+          production_id: string
+          push_notifications: boolean
+          unit_alert_notifications: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          in_app_notifications?: boolean
+          message_notifications?: boolean
+          production_id: string
+          push_notifications?: boolean
+          unit_alert_notifications?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          in_app_notifications?: boolean
+          message_notifications?: boolean
+          production_id?: string
+          push_notifications?: boolean
+          unit_alert_notifications?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_preferences_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notifications: {
+        Row: {
+          actor_id: string | null
+          body: string
+          channel_id: string | null
+          created_at: string
+          id: string
+          kind: Database["public"]["Enums"]["notification_kind"]
+          message_id: string | null
+          production_id: string
+          pushed_at: string | null
+          read_at: string | null
+          recipient_id: string
+          title: string
+          unit_alert_id: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          body: string
+          channel_id?: string | null
+          created_at?: string
+          id?: string
+          kind: Database["public"]["Enums"]["notification_kind"]
+          message_id?: string | null
+          production_id: string
+          pushed_at?: string | null
+          read_at?: string | null
+          recipient_id: string
+          title: string
+          unit_alert_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          body?: string
+          channel_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["notification_kind"]
+          message_id?: string | null
+          production_id?: string
+          pushed_at?: string | null
+          read_at?: string | null
+          recipient_id?: string
+          title?: string
+          unit_alert_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "channels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_unit_alert_id_fkey"
+            columns: ["unit_alert_id"]
+            isOneToOne: false
+            referencedRelation: "unit_alerts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       production_budgets: {
         Row: {
           created_at: string
@@ -1109,6 +1230,39 @@ export type Database = {
           email?: string
           id?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      push_tokens: {
+        Row: {
+          created_at: string
+          device_name: string | null
+          id: string
+          last_seen_at: string
+          platform: Database["public"]["Enums"]["push_platform"]
+          token: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          device_name?: string | null
+          id?: string
+          last_seen_at?: string
+          platform: Database["public"]["Enums"]["push_platform"]
+          token: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          device_name?: string | null
+          id?: string
+          last_seen_at?: string
+          platform?: Database["public"]["Enums"]["push_platform"]
+          token?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -1479,6 +1633,44 @@ export type Database = {
           },
           {
             foreignKeyName: "tasks_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      unit_alerts: {
+        Row: {
+          body: string
+          created_at: string
+          created_by: string
+          id: string
+          production_id: string
+          severity: Database["public"]["Enums"]["alert_severity"]
+          title: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          created_by: string
+          id?: string
+          production_id: string
+          severity?: Database["public"]["Enums"]["alert_severity"]
+          title: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          production_id?: string
+          severity?: Database["public"]["Enums"]["alert_severity"]
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "unit_alerts_production_id_fkey"
             columns: ["production_id"]
             isOneToOne: false
             referencedRelation: "productions"
@@ -2208,6 +2400,29 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_unit_alert: {
+        Args: {
+          alert_body: string
+          alert_severity: Database["public"]["Enums"]["alert_severity"]
+          alert_title: string
+          target_production_id: string
+        }
+        Returns: {
+          body: string
+          created_at: string
+          created_by: string
+          id: string
+          production_id: string
+          severity: Database["public"]["Enums"]["alert_severity"]
+          title: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "unit_alerts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       delete_call_sheet: {
         Args: { target_call_sheet_id: string; target_production_id: string }
         Returns: string
@@ -2289,6 +2504,10 @@ export type Database = {
         Args: { target_production_id: string }
         Returns: string
       }
+      delete_push_token: {
+        Args: { target_push_token_id: string }
+        Returns: string
+      }
       delete_scene: {
         Args: { target_production_id: string; target_scene_id: string }
         Returns: string
@@ -2341,6 +2560,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      mark_all_notifications_read: {
+        Args: { target_production_id: string }
+        Returns: number
+      }
+      mark_notification_read: {
+        Args: { target_notification_id: string; target_production_id: string }
+        Returns: string
+      }
       move_moodboard_card: {
         Args: {
           expected_version: number
@@ -2375,6 +2602,29 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "moodboard_cards"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      register_push_token: {
+        Args: {
+          new_device_name: string
+          new_platform: Database["public"]["Enums"]["push_platform"]
+          new_token: string
+        }
+        Returns: {
+          created_at: string
+          device_name: string | null
+          id: string
+          last_seen_at: string
+          platform: Database["public"]["Enums"]["push_platform"]
+          token: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "push_tokens"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -3160,8 +3410,35 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      upsert_notification_preferences: {
+        Args: {
+          new_in_app_notifications: boolean
+          new_message_notifications: boolean
+          new_push_notifications: boolean
+          new_unit_alert_notifications: boolean
+          target_production_id: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          in_app_notifications: boolean
+          message_notifications: boolean
+          production_id: string
+          push_notifications: boolean
+          unit_alert_notifications: boolean
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "notification_preferences"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
+      alert_severity: "INFO" | "WARNING" | "CRITICAL"
       call_sheet_completion_status: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED"
       call_sheet_confirmation_status: "PENDING" | "CONFIRMED" | "DECLINED"
       call_sheet_status: "DRAFT" | "PUBLISHED" | "COMPLETED" | "CANCELLED"
@@ -3191,6 +3468,7 @@ export type Database = {
       expense_payment_mode: "UPI" | "CASH" | "CARD"
       invitation_status: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED"
       moodboard_card_type: "IMAGE" | "TEXT" | "COLOUR_SWATCH"
+      notification_kind: "MESSAGE" | "UNIT_ALERT"
       production_method: "PRACTICAL" | "HYBRID" | "FULL_VFX"
       production_role:
         | "OWNER"
@@ -3204,6 +3482,7 @@ export type Database = {
         | "LINE_PRODUCER"
         | "CREW_MEMBER"
       production_status: "ACTIVE" | "ARCHIVED"
+      push_platform: "IOS" | "ANDROID"
       shooting_status: "YET_TO_SHOOT" | "ONGOING" | "FINAL_OK" | "RETAKE"
       task_status:
         | "TODO"
@@ -3338,6 +3617,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      alert_severity: ["INFO", "WARNING", "CRITICAL"],
       call_sheet_completion_status: ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"],
       call_sheet_confirmation_status: ["PENDING", "CONFIRMED", "DECLINED"],
       call_sheet_status: ["DRAFT", "PUBLISHED", "COMPLETED", "CANCELLED"],
@@ -3369,6 +3649,7 @@ export const Constants = {
       expense_payment_mode: ["UPI", "CASH", "CARD"],
       invitation_status: ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"],
       moodboard_card_type: ["IMAGE", "TEXT", "COLOUR_SWATCH"],
+      notification_kind: ["MESSAGE", "UNIT_ALERT"],
       production_method: ["PRACTICAL", "HYBRID", "FULL_VFX"],
       production_role: [
         "OWNER",
@@ -3383,6 +3664,7 @@ export const Constants = {
         "CREW_MEMBER",
       ],
       production_status: ["ACTIVE", "ARCHIVED"],
+      push_platform: ["IOS", "ANDROID"],
       shooting_status: ["YET_TO_SHOOT", "ONGOING", "FINAL_OK", "RETAKE"],
       task_status: ["TODO", "IN_PROGRESS", "BLOCKED", "COMPLETED", "CANCELLED"],
     },

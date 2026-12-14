@@ -3,9 +3,10 @@ info:
   title: SAMPADA Portal API
   version: 1.1.0
   description: |
-    Versioned, production-isolated API for SAMPADA Portal Phase 1 and Phase 2.
+    Versioned, production-isolated API for SAMPADA Portal.
     Phase 2 adds the shared crew directory, pre-production tasks, casting,
-    scenes, and call-sheet contracts. Clients send a Supabase access token as
+    scenes, and call-sheet contracts. Phase 6 adds the communication and
+    notification contracts. Clients send a Supabase access token as
     a Bearer token. The API verifies the token and resolves all production
     membership and capability checks on the server. Client-supplied roles and
     user identifiers are never trusted.
@@ -31,6 +32,7 @@ tags:
   - name: Finance
   - name: Moodboards
   - name: Channels
+  - name: Notifications
   - name: Call Sheets
 security:
   - bearerAuth: []
@@ -2746,6 +2748,283 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/notifications:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Notifications]
+      summary: List notifications
+      description: Requires the channels.read capability. The inbox belongs to the caller, so the route never accepts a recipient.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/NotificationKind"
+        - name: unreadOnly
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["true", "false"]
+      responses:
+        "200":
+          description: Paginated notifications
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/notifications/unread-count:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Notifications]
+      summary: Count the unread notifications
+      description: Requires the channels.read capability.
+      responses:
+        "200":
+          description: Unread notification count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationUnreadCountSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/notifications/read-all:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    post:
+      tags: [Notifications]
+      summary: Mark every notification as read
+      description: Requires the channels.read capability. Only the notifications of the inbox of the caller are changed.
+      responses:
+        "200":
+          description: Number of notifications that were marked as read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationReadAllSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/notifications/{notificationId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Notifications]
+      summary: Get a notification
+      description: Requires the channels.read capability.
+      responses:
+        "200":
+          description: Notification
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      description: Requires the channels.read capability. Only a notification of the inbox of the caller can be marked as read.
+      responses:
+        "200":
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/notification-preferences:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Notifications]
+      summary: Get the notification preferences
+      description: Requires the channels.read capability. The preferences belong to the caller; a member without a stored row receives the default preferences.
+      responses:
+        "200":
+          description: Notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPreferenceSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Notifications]
+      summary: Update the notification preferences
+      description: Requires the channels.read capability. At least one field is required. Omitted fields keep their stored value.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationPreferenceUpdate"
+      responses:
+        "200":
+          description: Notification preferences updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPreferenceSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/unit-alerts:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Notifications]
+      summary: List the unit alerts
+      description: Requires the channels.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: severity
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AlertSeverity"
+      responses:
+        "200":
+          description: Paginated unit alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitAlertListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Notifications]
+      summary: Send a unit alert
+      description: Requires the alerts.manage capability. The alert reaches every other member that wants unit alerts in the app.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnitAlertCreate"
+      responses:
+        "201":
+          description: Unit alert sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitAlertSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /notifications/push-tokens:
+    get:
+      tags: [Notifications]
+      summary: List the push tokens
+      description: The push tokens of the caller. The stored token is masked, because it can address the device.
+      responses:
+        "200":
+          description: Push tokens
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushTokenListSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Notifications]
+      summary: Register a push token
+      description: Registers the push token of a device for the caller. A device that signs in as another user hands its token over.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushTokenCreate"
+      responses:
+        "201":
+          description: Push token registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushTokenSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /notifications/push-tokens/{pushTokenId}:
+    parameters:
+      - name: pushTokenId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [Notifications]
+      summary: Remove a push token
+      description: Removes a push token of the caller.
+      responses:
+        "200":
+          description: Push token removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
   /productions/{productionId}/call-sheets:
@@ -5639,6 +5918,333 @@ components:
           type: string
           minLength: 1
           maxLength: 10000
+    NotificationKind:
+      type: string
+      enum: [MESSAGE, UNIT_ALERT]
+    AlertSeverity:
+      type: string
+      enum: [INFO, WARNING, CRITICAL]
+    PushPlatform:
+      type: string
+      enum: [IOS, ANDROID]
+    NotificationSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Notification"
+    NotificationListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Notification"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    NotificationUnreadCountSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [unreadCount]
+          properties:
+            unreadCount:
+              type: integer
+              minimum: 0
+    NotificationReadAllSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [updated]
+          properties:
+            updated:
+              type: integer
+              minimum: 0
+    NotificationPreferenceSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/NotificationPreference"
+    UnitAlertSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/UnitAlert"
+    UnitAlertListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/UnitAlert"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    PushTokenSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PushToken"
+    PushTokenListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PushToken"
+    Notification:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          recipientId,
+          actorId,
+          kind,
+          channelId,
+          messageId,
+          unitAlertId,
+          title,
+          body,
+          readAt,
+          pushedAt,
+          createdAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        recipientId:
+          type: string
+          format: uuid
+        actorId:
+          type: [string, "null"]
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/NotificationKind"
+        channelId:
+          type: [string, "null"]
+          format: uuid
+        messageId:
+          type: [string, "null"]
+          format: uuid
+        unitAlertId:
+          type: [string, "null"]
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        readAt:
+          type: [string, "null"]
+          format: date-time
+        pushedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    NotificationPreference:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          userId,
+          productionId,
+          messageNotifications,
+          unitAlertNotifications,
+          pushNotifications,
+          inAppNotifications,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        messageNotifications:
+          type: boolean
+        unitAlertNotifications:
+          type: boolean
+        pushNotifications:
+          type: boolean
+        inAppNotifications:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NotificationPreferenceUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        messageNotifications:
+          type: boolean
+        unitAlertNotifications:
+          type: boolean
+        pushNotifications:
+          type: boolean
+        inAppNotifications:
+          type: boolean
+    UnitAlert:
+      type: object
+      additionalProperties: false
+      required: [id, productionId, title, body, severity, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        severity:
+          $ref: "#/components/schemas/AlertSeverity"
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    UnitAlertCreate:
+      type: object
+      additionalProperties: false
+      required: [title, body]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        severity:
+          $ref: "#/components/schemas/AlertSeverity"
+    PushToken:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          userId,
+          platform,
+          tokenSuffix,
+          deviceName,
+          createdAt,
+          updatedAt,
+          lastSeenAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        platform:
+          $ref: "#/components/schemas/PushPlatform"
+        tokenSuffix:
+          type: string
+        deviceName:
+          type: [string, "null"]
+          maxLength: 120
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+    PushTokenCreate:
+      type: object
+      additionalProperties: false
+      required: [token, platform]
+      properties:
+        token:
+          type: string
+          minLength: 8
+          maxLength: 512
+        platform:
+          $ref: "#/components/schemas/PushPlatform"
+        deviceName:
+          type: [string, "null"]
+          maxLength: 120
     MoodboardSuccess:
       type: object
       additionalProperties: false

@@ -1,6 +1,6 @@
 # API
 
-The Phase 1 through Phase 6A API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
+The Phase 1 through Phase 6B API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
 
 Base path:
 
@@ -440,6 +440,63 @@ Posting in an `ANNOUNCEMENTS` channel additionally requires `channels.manage`, s
 #### Listing
 
 The channel list accepts the standard pagination parameters plus an optional `search` (up to 120 characters) and a `sort` of `name`, `createdAt`, or `updatedAt`. The message list accepts the standard pagination parameters plus a `sort` of `createdAt` or `updatedAt`. Both default to the newest first.
+
+## Phase 6B endpoints
+
+### Notifications
+
+The inbox is personal: every route below reads or writes the notifications of the **authenticated caller** only. `productionId` and `notificationId` are UUIDs.
+
+| Method  | Path                                                       | Required authority | Purpose                                           |
+| ------- | ---------------------------------------------------------- | ------------------ | ------------------------------------------------- |
+| `GET`   | `/productions/:productionId/notifications`                 | `channels.read`    | List the notifications of the caller              |
+| `GET`   | `/productions/:productionId/notifications/unread-count`    | `channels.read`    | Count the unread notifications of the caller      |
+| `GET`   | `/productions/:productionId/notifications/:notificationId` | `channels.read`    | Read one notification of the caller               |
+| `PATCH` | `/productions/:productionId/notifications/:notificationId` | `channels.read`    | Mark one notification as read                     |
+| `POST`  | `/productions/:productionId/notifications/read-all`        | `channels.read`    | Mark every notification of the caller as read     |
+| `GET`   | `/productions/:productionId/notification-preferences`      | `channels.read`    | Read the notification preferences of the caller   |
+| `PATCH` | `/productions/:productionId/notification-preferences`      | `channels.read`    | Update the notification preferences of the caller |
+| `GET`   | `/productions/:productionId/unit-alerts`                   | `channels.read`    | List the unit alerts of a production              |
+| `POST`  | `/productions/:productionId/unit-alerts`                   | `alerts.manage`    | Broadcast a unit alert                            |
+| `POST`  | `/productions/:productionId/notifications/push-dispatch`   | `channels.read`    | Deliver the pending push notifications            |
+
+A notification belongs to its recipient. A caller who asks for a notification of another member receives `404 NOT_FOUND` with the message "The notification was not found.", and the list route never contains a notification of another member.
+
+The notification list accepts the standard pagination parameters plus an optional `kind` of `MESSAGE` or `UNIT_ALERT` and an optional `unread` boolean, and it defaults to the newest first.
+
+The `PATCH` on a notification marks it as read and returns the updated notification. The `read-all` route marks every unread notification of the caller in the production as read and returns `{ "updated": <count> }`.
+
+#### Notification preferences
+
+A preference update accepts any combination of `messageNotifications`, `unitAlertNotifications`, `pushNotifications`, and `inAppNotifications`, and at least one field. A member without a stored row has the effective defaults (all four on); the read route returns those defaults with an empty `id` and empty timestamps, so the client can render them before the first write. The update is a merge: an omitted field keeps its stored value.
+
+The preferences are read by the database when a notification is raised, so a member that turned a kind off is not notified at all instead of receiving a row that is filtered out later.
+
+#### Unit alerts
+
+A unit alert requires a `title` of 1-120 characters and a `body` of 1-2000 characters, and accepts a `severity` of `INFO` (default), `WARNING`, or `CRITICAL`.
+
+Broadcasting requires the `alerts.manage` capability, which only an owner and a producer hold. A member without it receives `403 FORBIDDEN` with the message "You do not have permission to perform this action." The alert reaches every other member of the production, and the sender is not notified about their own broadcast.
+
+#### Push dispatch
+
+The `push-dispatch` route delivers the pending push notifications of a production through the Expo push service. It is the durable path for the delivery: a scheduler can call it after every mutation.
+
+The response reports what happened: `dispatched`, `sent`, `failed`, `skipped`, and `removedTokens`. A server without the push configuration answers `503 CONFIGURATION_ERROR` with the message "Push delivery is not configured on this server. Set SUPABASE_SERVICE_ROLE_KEY to enable it." instead of pretending that the notifications were delivered.
+
+### Push tokens
+
+| Method   | Path                                      | Required authority | Purpose                            |
+| -------- | ----------------------------------------- | ------------------ | ---------------------------------- |
+| `GET`    | `/notifications/push-tokens`              | signed in          | List the push tokens of the caller |
+| `POST`   | `/notifications/push-tokens`              | signed in          | Register a push token              |
+| `DELETE` | `/notifications/push-tokens/:pushTokenId` | owner of the token | Remove a push token                |
+
+A push token requires a `token` of 8-512 characters, a `platform` of `IOS` or `ANDROID`, and an optional `deviceName` of up to 120 characters.
+
+The stored token is a credential that can address the device, so the API never returns it: the response carries only the platform, the device name, and a masked `tokenSuffix` of `••••` plus the last six characters of the token. A caller who asks for a token of another member receives `404 NOT_FOUND`, and only the owner of a token may remove it.
+
+A token is unique. When a device that already registered a token signs in as another user, the token is handed over to that user, so the device follows the person who uses it.
 
 ## Assigned-scope behavior
 

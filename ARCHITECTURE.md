@@ -2,7 +2,7 @@
 
 ## Scope
 
-This document describes the implemented Phase 1 foundation, Phase 2 production-management system, Phase 3 shooting workflow, Phase 4 editorial cut list, Phase 5A finance domain, Phase 5B moodboard canvas, and Phase 6A communication workflow:
+This document describes the implemented Phase 1 foundation, Phase 2 production-management system, Phase 3 shooting workflow, Phase 4 editorial cut list, Phase 5A finance domain, Phase 5B moodboard canvas, Phase 6A communication workflow, and Phase 6B notification workflow:
 
 - Phase 1 owns identity, productions, memberships, invitations, audit history, and the shared API foundation.
 - Phase 2 adds crew, task categories/tasks, casting with private photos, planning-only scenes, and call sheets.
@@ -11,8 +11,9 @@ This document describes the implemented Phase 1 foundation, Phase 2 production-m
 - Phase 5A adds the finance domain: a per-production VFX budget, a per-shot VFX estimate that feeds a projected-spend sandbox, production-scoped departmental budgets, and expense claims with private receipts.
 - Phase 5B adds the moodboard canvas: production-scoped boards and image/text/colour-swatch cards with a grid-snapped, persisted layout.
 - Phase 6A adds the communication workflow: production-scoped channels, messages, and two-level threads, with a Realtime subscription in the web client.
-- The web and mobile applications expose production-scoped Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A management workflows through the shared typed client.
-- Realtime subscriptions exist only for the communication tables: the `channels` and the `messages` of the active production are subscribed by the web client, and every other published table is still polled on demand. The `scenes` tables remain planning metadata used by call sheets and now also anchor shots.
+- Phase 6B adds the notification workflow: a personal in-app inbox, per-production notification preferences, production-wide unit alerts, and Expo push delivery for registered devices.
+- The web and mobile applications expose production-scoped Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, Phase 6A, and Phase 6B management workflows through the shared typed client.
+- Realtime subscriptions exist only for the communication tables: the `channels`, the `messages`, and the `notifications` of the active production are subscribed by the web client, and every other published table is still polled on demand. The `scenes` tables remain planning metadata used by call sheets and now also anchor shots.
 
 ## Principles
 
@@ -21,7 +22,7 @@ This document describes the implemented Phase 1 foundation, Phase 2 production-m
 3. **Production isolation.** Every production-owned query and mutation is scoped to one production.
 4. **Database-enforced boundaries.** RLS protects direct Data API access in addition to service checks.
 5. **One shared client.** Request construction, response unwrapping, timeouts, and typed errors live in `packages/api-client`.
-6. **Audited transitions.** Production, membership, Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A mutations write audit and event records in the same database transaction as the state change.
+6. **Audited transitions.** Production, membership, Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, Phase 6A, and Phase 6B mutations write audit and event records in the same database transaction as the state change.
 7. **Small reversible choices.** Missing external services are explicitly marked unconfigured rather than replaced with fake behavior.
 
 ## System context
@@ -49,8 +50,9 @@ Supabase Auth issues access tokens. Clients send those tokens as `Authorization:
 - Phase 4 edit-entry routes, service, repository, summary generators, and unit/integration tests.
 - Phase 5A budget, department, and expense routes, service, repository, VFX sandbox calculator, and unit/integration tests.
 - Phase 6A channel, message, and reply routes, service, repository, and unit/integration tests.
+- Phase 6B notification, unit-alert, and push-token routes, service, repository, the push dispatcher, the Expo transport, and unit/integration tests.
 
-The web application has production/member/invitation screens plus production-scoped crew, task, casting, planning-scene, call-sheet, shooting (shots/takes), editorial cut list, budget, expense, moodboard, and channel management screens.
+The web application has production/member/invitation screens plus production-scoped crew, task, casting, planning-scene, call-sheet, shooting (shots/takes), editorial cut list, budget, expense, moodboard, channel, and notification management screens.
 
 ### `apps/mobile`
 
@@ -59,13 +61,13 @@ The web application has production/member/invitation screens plus production-sco
 - TanStack Query for API state.
 - The same `@sampada/api-client` package used by web.
 
-The mobile application has sign-in and production-selection workflows plus production-hub management screens for crew, tasks, casting, planning scenes, call sheets, shooting (shots/takes), the editorial cut list, budgets, expenses, moodboards, and channels, all through the shared client.
+The mobile application has sign-in and production-selection workflows plus production-hub management screens for crew, tasks, casting, planning scenes, call sheets, shooting (shots/takes), the editorial cut list, budgets, expenses, moodboards, channels, and notifications, all through the shared client.
 
 ### Shared packages
 
 - `@sampada/types`: DTOs, roles, statuses, and the centralized role-to-capability map.
 - `@sampada/validators`: Zod schemas shared by clients and API request parsing.
-- `@sampada/api-client`: typed client generated from the OpenAPI contract, with handwritten Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A resource methods.
+- `@sampada/api-client`: typed client generated from the OpenAPI contract, with handwritten Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, Phase 6A, and Phase 6B resource methods.
 - `@sampada/design-tokens`: shared colors, typography, spacing, and CSS tokens.
 - `@sampada/config`: shared TypeScript configuration.
 
@@ -116,7 +118,9 @@ Roles are production-specific. A user can have different roles in different prod
 
 The communication capabilities are deliberately wide and narrow at the same time: `channels.read` is held by **every** production role, so any member can read a channel and post in a `GENERAL` channel, while `channels.manage` is held only by `OWNER` and `PRODUCER`, so only they can create, update, or delete a channel and post in an `ANNOUNCEMENTS` channel.
 
-The complete capability map is in `packages/types/src/index.ts` and is mirrored by PostgreSQL helper `private.role_has_capability`. The map reserves some later-phase capability names; the Phase 3 shooting capabilities (`shooting.read`, `shooting.manage`, `shots.approve`), the Phase 4 cut-list capabilities (`edit.read`, `edit.manage`), the Phase 5A finance capabilities (`budgets.read`, `budgets.manage`, `expenses.submit`, `expenses.review`), and the Phase 6A communication capabilities (`channels.read`, `channels.manage`) now have corresponding routes and entities. Remaining reserved names have no routes or entities yet. UI capability checks are only presentation aids; API services and database functions are authoritative.
+The Phase 6B broadcast capability follows the same shape: `alerts.manage` is held only by `OWNER` and `PRODUCER`, so a unit alert reaches the whole unit only from the production leadership. Reading the inbox and the unit-alert list needs no extra capability beyond `channels.read`, because the inbox itself is personal and the alert list is already inside the production.
+
+The complete capability map is in `packages/types/src/index.ts` and is mirrored by PostgreSQL helper `private.role_has_capability`. The map reserves some later-phase capability names; the Phase 3 shooting capabilities (`shooting.read`, `shooting.manage`, `shots.approve`), the Phase 4 cut-list capabilities (`edit.read`, `edit.manage`), the Phase 5A finance capabilities (`budgets.read`, `budgets.manage`, `expenses.submit`, `expenses.review`), the Phase 6A communication capabilities (`channels.read`, `channels.manage`), and the Phase 6B broadcast capability (`alerts.manage`) now have corresponding routes and entities. Remaining reserved names have no routes or entities yet. UI capability checks are only presentation aids; API services and database functions are authoritative.
 
 ### Broad and assigned scope are separate
 
@@ -134,7 +138,7 @@ The service layer accepts either the broad or assigned capability for task/categ
 
 ## Production isolation
 
-- `productions`, `production_members`, `invitations`, and all Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A tables carry `production_id`.
+- `productions`, `production_members`, `invitations`, and all Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, Phase 6A, and Phase 6B tables carry `production_id`.
 - Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 6A child foreign keys include `(id, production_id)` composite keys, preventing links to resources in another production.
 - Service and repository queries filter by `production_id`.
 - RLS policies use membership, capability, and assignment helpers rather than client-supplied roles.
@@ -153,7 +157,7 @@ Direct authenticated writes to production-management tables are revoked. Public 
 - update the parent and replace child rows atomically where applicable;
 - write the audit row and production event in the same transaction.
 
-Phase 2 uses this split for crew, task category, task, casting, casting photo metadata, planning scene, and call-sheet mutations, including call-sheet duplication. Phase 3 uses the same split for shot create/update/delete, take create/update/delete, and shot approval. Phase 4 uses it for cut list entry create/update/delete. Phase 5A uses it for the budget update, shot VFX estimate, department CRUD, and the whole expense-claim lifecycle. Phase 5B uses it for the moodboard and card mutations, including the drag path and the image attachment. Phase 6A uses it for channel create/update/delete and for message create/edit/delete, including the thread reply path. The private implementations use a fixed empty `search_path` and qualified object names.
+Phase 2 uses this split for crew, task category, task, casting, casting photo metadata, planning scene, and call-sheet mutations, including call-sheet duplication. Phase 3 uses the same split for shot create/update/delete, take create/update/delete, and shot approval. Phase 4 uses it for cut list entry create/update/delete. Phase 5A uses it for the budget update, shot VFX estimate, department CRUD, and the whole expense-claim lifecycle. Phase 5B uses it for the moodboard and card mutations, including the drag path and the image attachment. Phase 6A uses it for channel create/update/delete and for message create/edit/delete, including the thread reply path. Phase 6B uses it for the unit-alert broadcast, the preference upsert, the push-token registration and removal, and the read markers. The private implementations use a fixed empty `search_path` and qualified object names.
 
 ## Domain boundaries
 
@@ -227,6 +231,24 @@ The channel type decides who may post. A `GENERAL` channel accepts a post from e
 
 The `channels` and the `messages` tables are members of the `supabase_realtime` publication, and the web client subscribes to the changes of the active production. The RLS select policies still apply to every subscriber, so a Realtime payload never carries a row the subscriber may not read.
 
+### Notifications, unit alerts, and push delivery
+
+A notification is a personal inbox row: it belongs to one recipient, references one production, and carries the kind (`MESSAGE` or `UNIT_ALERT`), the actor, the title, the body, and the read marker. The inbox is not a production-wide list. The select policy is `recipient_id = auth.uid()`, so a member sees only their own inbox, and the API answers `404 NOT_FOUND` for a notification of another member rather than disclosing that it exists.
+
+A notification is raised **by the database**, not by the API. The trigger `private.deliver_message_notifications` runs after a message insert and writes one notification per other member of the production, and `private.create_unit_alert` writes one notification per other member for a broadcast. Both read the preferences of the recipient at that moment, so a member that turned a kind off is not notified at all, and the row never has to be filtered out later. The author of a message and the sender of an alert are never notified about their own action.
+
+The preferences are stored per member and production (`notification_preferences`) with four independent switches: message notifications, unit-alert notifications, push notifications, and in-app notifications. A member without a stored row has the effective defaults (everything on), so the preference screen and the database agree even before the first write.
+
+A unit alert is a production-wide broadcast: a title, a body, and a severity (`INFO`, `WARNING`, or `CRITICAL`). It requires the `alerts.manage` capability, which only an owner and a producer hold, and it is recorded in the audit trail as `unit_alert.created`.
+
+A push token is a device credential. It is stored in `push_tokens`, owned by the member that registered it, and the API never returns the token: the responses carry only the platform, the device name, and a masked suffix (`••••` plus the last six characters). A device that signs in as another user hands the token over, so the token stays unique and follows the person who uses the device. Only the owner of a token may remove it.
+
+The push delivery is the one server path that does **not** use a user-scoped client. The dispatcher needs the notification, the preference, and the token rows of the recipients, which the member policies deliberately hide, so it uses a server-only service-role client with the narrow table grants it needs (`SELECT`/`UPDATE` on `notifications`, `SELECT` on `notification_preferences`, `SELECT`/`DELETE` on `push_tokens`). The key never leaves the server.
+
+The delivery itself is a real HTTP call to `https://exp.host/--/api/v2/push/send`. Every ticket Expo returns is counted: an accepted ticket marks the notification as pushed, and a ticket that reports `DeviceNotRegistered` removes the dead token instead of retrying it forever. A transport failure is raised as an error rather than reported as a success. When the server has no service-role key, the dispatch route answers `503 CONFIGURATION_ERROR` with an explicit message instead of pretending that the notifications were delivered.
+
+The `notifications` table is a member of the `supabase_realtime` publication, so the web client receives a new inbox entry live. The select policy still applies to every subscriber, so a Realtime payload never carries a notification of another member.
+
 ## Audit and event retention
 
 `audit_logs` and `production_events` retain history after production deletion by using nullable `production_id` foreign keys with `ON DELETE SET NULL`. The deleting operation is recorded before the cascade, so the historical record remains with a null production reference and the deleted entity ID in `entity_id`/payload.
@@ -242,6 +264,8 @@ Phase 5A writes audit/event actions for budget and VFX estimate updates (`produc
 Phase 5B writes audit/event actions for moodboard create/update/delete (`moodboard.created`, `.updated`, `.deleted`) and for moodboard card create/update/move/image/delete (`moodboard_card.created`, `.updated`, `.image_updated`, `.deleted`), through the same private audit writer in the same transaction as the state change.
 
 Phase 6A writes audit/event actions for channel create/update/delete (`channel.created`, `.updated`, `.deleted`) and for message create/edit/delete (`message.created`, `.updated`, `.deleted`), through the same private audit writer in the same transaction as the state change. A thread reply is recorded as a `message.created` action with the parent message ID in the payload.
+
+Phase 6B writes an audit/event action for the unit-alert broadcast (`unit_alert.created`). The notification rows themselves are not audited: a message notification is a consequence of an already-audited message, and an inbox is personal data that is read and removed by its owner.
 
 ## Error model
 
@@ -291,4 +315,9 @@ pnpm typecheck
 17. **The reply count lives in the database.** `private.maintain_message_reply_count` owns the counter, so the application cannot report a thread size that differs from the stored replies.
 18. **The message author is never taken from the request.** A new message is authored by the authenticated user, and an edit or a delete is authorized against the author stored in the row.
 19. **The announcements rule is applied in one place.** Every posting path calls `private.assert_can_post_in_channel`, so the `GENERAL`/`ANNOUNCEMENTS` rule cannot drift between the root-post path and the reply path.
-20. **Realtime is scoped to the communication tables.** The web client subscribes to the `channels` and the `messages` of the active production; the other published tables are still read on demand.
+20. **Realtime is scoped to the communication tables.** The web client subscribes to the `channels`, the `messages`, and the `notifications` of the active production; the other published tables are still read on demand.
+21. **A notification is raised by the database, not by the API.** The fan-out runs inside the transaction that writes the message or the alert, so a notification and its cause are committed together and the preferences are honoured at the moment the row is written.
+22. **The inbox is personal, the unit alert is not.** The `notifications` select policy is `recipient_id = auth.uid()`; a member never sees another member's inbox, and a notification of another member is reported as `404 NOT_FOUND`.
+23. **The push dispatcher is the only service-role path.** It needs the recipients' rows, so it uses a server-only service-role client with the narrow table grants it needs. Every other request keeps a user-scoped client and active RLS.
+24. **A push token never leaves the server in full.** The API returns a masked suffix only, and the dispatcher removes a token that Expo reports as unregistered instead of retrying it forever.
+25. **The push delivery reports what happened.** An accepted Expo ticket marks the notification as pushed, a rejected ticket is counted, a transport failure is an error, and a server without the push configuration answers `503 CONFIGURATION_ERROR` rather than a fake success.

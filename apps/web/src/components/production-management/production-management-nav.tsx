@@ -63,6 +63,11 @@ const navigationItems = [
     capability: "channels.read" as const,
   },
   {
+    href: "/notifications",
+    label: "Notifications",
+    capability: "channels.read" as const,
+  },
+  {
     href: "/call-sheets",
     label: "Call sheets",
     capability: "schedules.read" as const,

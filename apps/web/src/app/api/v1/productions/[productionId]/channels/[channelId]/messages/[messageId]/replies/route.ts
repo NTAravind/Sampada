@@ -3,6 +3,7 @@ import { apiSuccess, withApi } from "@/modules/api/core/errors";
 import { enforceRateLimit } from "@/modules/api/core/rate-limit";
 import { parseUuid, readJson } from "@/modules/api/core/request";
 import { requireApiAuth } from "@/modules/auth/server";
+import { schedulePushDelivery } from "@/modules/notifications/server/schedule-delivery";
 import { ProductionManagementService } from "@/modules/production-management/server/service";
 
 type RouteParams = {
@@ -48,14 +49,18 @@ export async function POST(
     const { productionId, channelId, messageId } = await context.params;
     const input = await readJson(request, messageCreateSchema);
     const service = new ProductionManagementService(supabase, user.id);
-    return apiSuccess(
-      await service.replyToMessage(
-        parseUuid(productionId, "productionId"),
-        parseUuid(channelId, "channelId"),
-        parseUuid(messageId, "messageId"),
-        input,
-      ),
-      201,
+    const resolvedProductionId = parseUuid(productionId, "productionId");
+    const reply = await service.replyToMessage(
+      resolvedProductionId,
+      parseUuid(channelId, "channelId"),
+      parseUuid(messageId, "messageId"),
+      input,
     );
+
+    // The reply raised a notification for the other members of the
+    // production. The push delivery runs after the response.
+    schedulePushDelivery(resolvedProductionId);
+
+    return apiSuccess(reply, 201);
   });
 }

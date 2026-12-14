@@ -31,6 +31,7 @@ import {
 } from "@/features/production-management/production-management-finance";
 import { MoodboardsView } from "@/features/production-management/production-management-moodboard";
 import { ChannelsView } from "@/features/production-management/production-management-channels";
+import { NotificationsView } from "@/features/production-management/production-management-notifications";
 
 export function ProductionManagementScreen({
   productionId,
@@ -141,6 +142,7 @@ function ProductionResourcePanel({
     expenses: ["expenses.submit"],
     moodboards: ["moodboards.read"],
     channels: ["channels.read"],
+    notifications: ["channels.read"],
     "call-sheets": ["schedules.read", "schedules.assigned.read"],
   };
 
@@ -186,6 +188,9 @@ function ProductionResourcePanel({
   }
   if (resource === "channels") {
     return <ChannelsView productionId={productionId} role={role} />;
+  }
+  if (resource === "notifications") {
+    return <NotificationsView productionId={productionId} role={role} />;
   }
   return <CallSheetsView productionId={productionId} role={role} />;
 }

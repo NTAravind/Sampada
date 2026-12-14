@@ -11,6 +11,7 @@ import { EditManagement } from "@/components/production-management/edit-manageme
 import { ExpenseManagement } from "@/components/production-management/expense-management";
 import { FinanceManagement } from "@/components/production-management/finance-management";
 import { MoodboardManagement } from "@/components/production-management/moodboard-management";
+import { NotificationManagement } from "@/components/production-management/notification-management";
 import { SceneManagement } from "@/components/production-management/scene-management";
 import { ShotManagement } from "@/components/production-management/shot-management";
 import { TaskManagement } from "@/components/production-management/task-management";
@@ -32,6 +33,7 @@ export function ProductionManagementPage({
     | "expenses"
     | "moodboards"
     | "channels"
+    | "notifications"
     | "call-sheets";
 }) {
   const api = getWebApiClient();
@@ -79,6 +81,7 @@ function ProductionManagementContent({
     | "expenses"
     | "moodboards"
     | "channels"
+    | "notifications"
     | "call-sheets";
 }) {
   const canReadCrewDirectory = roleHasCapability(role, "crew.read");
@@ -199,6 +202,16 @@ function ProductionManagementContent({
       <ChannelManagement
         productionId={productionId}
         canManage={roleHasCapability(role, "channels.manage")}
+      />
+    );
+  }
+
+  if (resource === "notifications") {
+    if (!roleHasCapability(role, "channels.read")) return <NoAccess />;
+    return (
+      <NotificationManagement
+        productionId={productionId}
+        canSendAlerts={roleHasCapability(role, "alerts.manage")}
       />
     );
   }

@@ -18,7 +18,10 @@ import type {
   MoodboardCardDto,
   MoodboardDto,
   MoodboardImageMimeType,
+  NotificationDto,
+  NotificationPreferenceDto,
   ProductionMethod,
+  PushTokenDto,
   SceneDto,
   ShotApprovalValues,
   ShotDto,
@@ -27,6 +30,7 @@ import type {
   TaskDto,
   TakeDto,
   TakeValues,
+  UnitAlertDto,
 } from "@sampada/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/database.types";
@@ -57,6 +61,11 @@ type MoodboardRow = Database["public"]["Tables"]["moodboards"]["Row"];
 type MoodboardCardRow = Database["public"]["Tables"]["moodboard_cards"]["Row"];
 type ChannelRow = Database["public"]["Tables"]["channels"]["Row"];
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
+type NotificationRow = Database["public"]["Tables"]["notifications"]["Row"];
+type NotificationPreferenceRow =
+  Database["public"]["Tables"]["notification_preferences"]["Row"];
+type UnitAlertRow = Database["public"]["Tables"]["unit_alerts"]["Row"];
+type PushTokenRow = Database["public"]["Tables"]["push_tokens"]["Row"];
 
 /**
  * An expense claim joined with its department. The claimant display name is
@@ -137,6 +146,19 @@ export interface MessageListOptions {
   page: number;
   pageSize: number;
   sort?: "createdAt" | "updatedAt";
+}
+
+export interface NotificationListOptions {
+  page: number;
+  pageSize: number;
+  kind?: Database["public"]["Enums"]["notification_kind"];
+  unreadOnly?: boolean;
+}
+
+export interface UnitAlertListOptions {
+  page: number;
+  pageSize: number;
+  severity?: Database["public"]["Enums"]["alert_severity"];
 }
 
 export interface CrewMemberListOptions {
@@ -382,6 +404,76 @@ function toMessageDto(row: MessageRow): MessageDto {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     editedAt: row.edited_at,
+  };
+}
+
+function toNotificationDto(row: NotificationRow): NotificationDto {
+  return {
+    id: row.id,
+    productionId: row.production_id,
+    recipientId: row.recipient_id,
+    actorId: row.actor_id,
+    kind: row.kind,
+    channelId: row.channel_id,
+    messageId: row.message_id,
+    unitAlertId: row.unit_alert_id,
+    title: row.title,
+    body: row.body,
+    readAt: row.read_at,
+    pushedAt: row.pushed_at,
+    createdAt: row.created_at,
+  };
+}
+
+function toNotificationPreferenceDto(
+  row: NotificationPreferenceRow,
+): NotificationPreferenceDto {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    productionId: row.production_id,
+    messageNotifications: row.message_notifications,
+    unitAlertNotifications: row.unit_alert_notifications,
+    pushNotifications: row.push_notifications,
+    inAppNotifications: row.in_app_notifications,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toUnitAlertDto(row: UnitAlertRow): UnitAlertDto {
+  return {
+    id: row.id,
+    productionId: row.production_id,
+    title: row.title,
+    body: row.body,
+    severity: row.severity,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * The stored push token is a credential that can address the device, so only
+ * a suffix of it is handed to the client.
+ */
+function maskPushToken(token: string): string {
+  if (token.length <= 6) {
+    return "••••";
+  }
+  return `••••${token.slice(-6)}`;
+}
+
+function toPushTokenDto(row: PushTokenRow): PushTokenDto {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    platform: row.platform,
+    tokenSuffix: maskPushToken(row.token),
+    deviceName: row.device_name,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastSeenAt: row.last_seen_at,
   };
 }
 
@@ -3552,5 +3644,241 @@ export class ProductionManagementRepository {
       counts.set(row.channel_id, (counts.get(row.channel_id) ?? 0) + 1);
     }
     return counts;
+  }
+
+  // Phase 6B — notifications ---------------------------------------------------
+
+  async listNotifications(
+    productionId: string,
+    options: NotificationListOptions,
+  ): Promise<RepositoryPage<NotificationDto>> {
+    let query = this.supabase
+      .from("notifications")
+      .select("*", { count: "exact" })
+      .eq("production_id", productionId);
+
+    if (options.kind) {
+      query = query.eq("kind", options.kind);
+    }
+    if (options.unreadOnly) {
+      query = query.is("read_at", null);
+    }
+
+    const { start, end } = pageRange(options.page, options.pageSize);
+    const { data, error, count } = await query
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(start, end);
+
+    assertDatabaseSuccess(error);
+    const rows = data ?? [];
+    return {
+      rows: rows.map((row) => toNotificationDto(row)),
+      total: count ?? rows.length,
+    };
+  }
+
+  async countUnreadNotifications(productionId: string): Promise<number> {
+    const { count, error } = await this.supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("production_id", productionId)
+      .is("read_at", null);
+
+    assertDatabaseSuccess(error);
+    return count ?? 0;
+  }
+
+  async findNotification(
+    productionId: string,
+    notificationId: string,
+  ): Promise<NotificationDto | null> {
+    const { data, error } = await this.supabase
+      .from("notifications")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("id", notificationId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return toNotificationDto(data);
+  }
+
+  async markNotificationRead(
+    productionId: string,
+    notificationId: string,
+  ): Promise<string | null> {
+    const args = {
+      target_production_id: productionId,
+      target_notification_id: notificationId,
+    } as unknown as Database["public"]["Functions"]["mark_notification_read"]["Args"];
+
+    const { data, error } = await this.supabase.rpc(
+      "mark_notification_read",
+      args,
+    );
+
+    assertDatabaseSuccess(error);
+    return data ?? null;
+  }
+
+  async markAllNotificationsRead(productionId: string): Promise<number> {
+    const args = {
+      target_production_id: productionId,
+    } as unknown as Database["public"]["Functions"]["mark_all_notifications_read"]["Args"];
+
+    const { data, error } = await this.supabase.rpc(
+      "mark_all_notifications_read",
+      args,
+    );
+
+    assertDatabaseSuccess(error);
+    return data ?? 0;
+  }
+
+  async findNotificationPreferences(
+    productionId: string,
+    userId: string,
+  ): Promise<NotificationPreferenceDto | null> {
+    const { data, error } = await this.supabase
+      .from("notification_preferences")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return toNotificationPreferenceDto(data);
+  }
+
+  async upsertNotificationPreferences(
+    productionId: string,
+    values: {
+      messageNotifications: boolean;
+      unitAlertNotifications: boolean;
+      pushNotifications: boolean;
+      inAppNotifications: boolean;
+    },
+  ): Promise<NotificationPreferenceDto | null> {
+    const args = {
+      target_production_id: productionId,
+      new_message_notifications: values.messageNotifications,
+      new_unit_alert_notifications: values.unitAlertNotifications,
+      new_push_notifications: values.pushNotifications,
+      new_in_app_notifications: values.inAppNotifications,
+    } as unknown as Database["public"]["Functions"]["upsert_notification_preferences"]["Args"];
+
+    const { data, error } = await this.supabase.rpc(
+      "upsert_notification_preferences",
+      args,
+    );
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return toNotificationPreferenceDto(data);
+  }
+
+  async listUnitAlerts(
+    productionId: string,
+    options: UnitAlertListOptions,
+  ): Promise<RepositoryPage<UnitAlertDto>> {
+    let query = this.supabase
+      .from("unit_alerts")
+      .select("*", { count: "exact" })
+      .eq("production_id", productionId);
+
+    if (options.severity) {
+      query = query.eq("severity", options.severity);
+    }
+
+    const { start, end } = pageRange(options.page, options.pageSize);
+    const { data, error, count } = await query
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(start, end);
+
+    assertDatabaseSuccess(error);
+    const rows = data ?? [];
+    return {
+      rows: rows.map((row) => toUnitAlertDto(row)),
+      total: count ?? rows.length,
+    };
+  }
+
+  async createUnitAlert(
+    productionId: string,
+    values: {
+      title: string;
+      body: string;
+      severity: Database["public"]["Enums"]["alert_severity"];
+    },
+  ): Promise<UnitAlertDto | null> {
+    const args = {
+      target_production_id: productionId,
+      alert_title: values.title,
+      alert_body: values.body,
+      alert_severity: values.severity,
+    } as unknown as Database["public"]["Functions"]["create_unit_alert"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("create_unit_alert", args);
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return toUnitAlertDto(data);
+  }
+
+  async listPushTokens(): Promise<PushTokenDto[]> {
+    const { data, error } = await this.supabase
+      .from("push_tokens")
+      .select("*")
+      .order("last_seen_at", { ascending: false })
+      .order("id", { ascending: true });
+
+    assertDatabaseSuccess(error);
+    return (data ?? []).map((row) => toPushTokenDto(row));
+  }
+
+  async registerPushToken(values: {
+    token: string;
+    platform: Database["public"]["Enums"]["push_platform"];
+    deviceName: string | null;
+  }): Promise<PushTokenDto | null> {
+    const args = {
+      new_token: values.token,
+      new_platform: values.platform,
+      new_device_name: values.deviceName,
+    } as unknown as Database["public"]["Functions"]["register_push_token"]["Args"];
+
+    const { data, error } = await this.supabase.rpc(
+      "register_push_token",
+      args,
+    );
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return toPushTokenDto(data);
+  }
+
+  async deletePushToken(pushTokenId: string): Promise<string | null> {
+    const args = {
+      target_push_token_id: pushTokenId,
+    } as unknown as Database["public"]["Functions"]["delete_push_token"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("delete_push_token", args);
+
+    assertDatabaseSuccess(error);
+    return data ?? null;
   }
 }
