@@ -1317,3 +1317,78 @@ export interface MoodboardListQuery {
   search?: string;
   sort?: "title" | "createdAt" | "updatedAt";
 }
+
+/**
+ * The kind of a channel.
+ *
+ * `GENERAL` accepts a post from every member that can read the channel.
+ * `ANNOUNCEMENTS` is write-once for the members: only a caller that holds
+ * `channels.manage` may post there.
+ */
+export const CHANNEL_TYPES = ["GENERAL", "ANNOUNCEMENTS"] as const;
+
+export type ChannelType = (typeof CHANNEL_TYPES)[number];
+
+/** The inclusive bounds of the length of a message body. */
+export const MESSAGE_BODY_MIN_LENGTH = 1;
+export const MESSAGE_BODY_MAX_LENGTH = 10_000;
+
+export interface ChannelDto {
+  id: string;
+  productionId: string;
+  name: string;
+  description: string | null;
+  channelType: ChannelType;
+  messageCount: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MessageDto {
+  id: string;
+  channelId: string;
+  productionId: string;
+  authorId: string;
+  body: string;
+  /** The root message of the thread, or null for a root message. */
+  parentMessageId: string | null;
+  /** The number of replies of the thread. */
+  replyCount: number;
+  createdAt: string;
+  updatedAt: string;
+  editedAt: string | null;
+}
+
+export interface ChannelCreateRequest {
+  name: string;
+  description?: string | null;
+  channelType?: ChannelType;
+}
+
+export interface ChannelUpdateRequest {
+  name?: string;
+  description?: string | null;
+  channelType?: ChannelType;
+}
+
+export interface MessageCreateRequest {
+  body: string;
+}
+
+export interface MessageUpdateRequest {
+  body: string;
+}
+
+export interface ChannelListQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  sort?: "name" | "createdAt" | "updatedAt";
+}
+
+export interface MessageListQuery {
+  page?: number;
+  pageSize?: number;
+  sort?: "createdAt" | "updatedAt";
+}

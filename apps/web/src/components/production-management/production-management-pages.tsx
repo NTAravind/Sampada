@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getWebApiClient } from "@/lib/api-client";
 import { CallSheetManagement } from "@/components/production-management/call-sheet-management";
 import { CastingManagement } from "@/components/production-management/casting-management";
+import { ChannelManagement } from "@/components/production-management/channel-management";
 import { CrewManagement } from "@/components/production-management/crew-management";
 import { EditManagement } from "@/components/production-management/edit-management";
 import { ExpenseManagement } from "@/components/production-management/expense-management";
@@ -30,6 +31,7 @@ export function ProductionManagementPage({
     | "budget"
     | "expenses"
     | "moodboards"
+    | "channels"
     | "call-sheets";
 }) {
   const api = getWebApiClient();
@@ -76,6 +78,7 @@ function ProductionManagementContent({
     | "budget"
     | "expenses"
     | "moodboards"
+    | "channels"
     | "call-sheets";
 }) {
   const canReadCrewDirectory = roleHasCapability(role, "crew.read");
@@ -186,6 +189,16 @@ function ProductionManagementContent({
       <MoodboardManagement
         productionId={productionId}
         canManage={roleHasCapability(role, "moodboards.manage")}
+      />
+    );
+  }
+
+  if (resource === "channels") {
+    if (!roleHasCapability(role, "channels.read")) return <NoAccess />;
+    return (
+      <ChannelManagement
+        productionId={productionId}
+        canManage={roleHasCapability(role, "channels.manage")}
       />
     );
   }

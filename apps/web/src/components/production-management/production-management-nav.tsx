@@ -58,6 +58,11 @@ const navigationItems = [
     capability: "moodboards.read" as const,
   },
   {
+    href: "/channels",
+    label: "Channels",
+    capability: "channels.read" as const,
+  },
+  {
     href: "/call-sheets",
     label: "Call sheets",
     capability: "schedules.read" as const,

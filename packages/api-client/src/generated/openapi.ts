@@ -3601,6 +3601,489 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/productions/{productionId}/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List channels
+         * @description Requires the channels.read capability.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                    search?: string;
+                    sort?: "name" | "createdAt" | "updatedAt";
+                };
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated channels */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChannelListSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Create a channel
+         * @description Requires the channels.manage capability. The name is unique inside the production, compared without case.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChannelCreate"];
+                };
+            };
+            responses: {
+                /** @description Channel created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChannelSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/channels/{channelId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a channel
+         * @description Requires the channels.read capability.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Channel */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChannelSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Delete a channel
+         * @description Requires the channels.manage capability. The messages of the channel are removed with it.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Channel deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Update a channel
+         * @description Requires the channels.manage capability. At least one field is required. Omitted fields keep their stored value and an explicit null clears the description.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChannelUpdate"];
+                };
+            };
+            responses: {
+                /** @description Channel updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChannelSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/channels/{channelId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the root messages of a channel
+         * @description Requires the channels.read capability. Only the root messages are returned; the replies of a thread are read from the replies route.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                    sort?: "createdAt" | "updatedAt";
+                };
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated messages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageListSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Post a message
+         * @description Requires the channels.read capability. An announcements channel additionally requires channels.manage.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MessageCreate"];
+                };
+            };
+            responses: {
+                /** @description Message posted */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/productions/{productionId}/channels/{channelId}/messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                channelId: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a message
+         * @description Requires the channels.read capability.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Message */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Delete a message
+         * @description Requires the channels.read capability. Only the author of a message can delete it. Deleting a root message removes its replies with it.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Message deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Edit a message
+         * @description Requires the channels.read capability. Only the author of a message can change it.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MessageUpdate"];
+                };
+            };
+            responses: {
+                /** @description Message updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        trace?: never;
+    };
+    "/productions/{productionId}/channels/{channelId}/messages/{messageId}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productionId: components["parameters"]["ProductionId"];
+                channelId: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the replies of a thread
+         * @description Requires the channels.read capability. A thread has exactly two levels, so the replies are the children of the root message.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thread replies */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageReplyListSuccess"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Reply to a message
+         * @description Requires the channels.read capability. An announcements channel additionally requires channels.manage.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productionId: components["parameters"]["ProductionId"];
+                    channelId: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MessageCreate"];
+                };
+            };
+            responses: {
+                /** @description Reply posted */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageSuccess"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/productions/{productionId}/call-sheets": {
         parameters: {
             query?: never;
@@ -4857,6 +5340,91 @@ export interface components {
         };
         /** @enum {string} */
         MoodboardCardType: "IMAGE" | "TEXT" | "COLOUR_SWATCH";
+        /** @enum {string} */
+        ChannelType: "GENERAL" | "ANNOUNCEMENTS";
+        ChannelSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Channel"];
+        };
+        ChannelListSuccess: {
+            /** @constant */
+            success: true;
+            data: {
+                items: components["schemas"]["Channel"][];
+                pageInfo: components["schemas"]["PageInfo"];
+            };
+        };
+        MessageSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Message"];
+        };
+        MessageListSuccess: {
+            /** @constant */
+            success: true;
+            data: {
+                items: components["schemas"]["Message"][];
+                pageInfo: components["schemas"]["PageInfo"];
+            };
+        };
+        MessageReplyListSuccess: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Message"][];
+        };
+        Channel: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productionId: string;
+            name: string;
+            description: string | null;
+            channelType: components["schemas"]["ChannelType"];
+            messageCount: number;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        Message: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            channelId: string;
+            /** Format: uuid */
+            productionId: string;
+            /** Format: uuid */
+            authorId: string;
+            body: string;
+            /** Format: uuid */
+            parentMessageId: string | null;
+            replyCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            editedAt: string | null;
+        };
+        ChannelCreate: {
+            name: string;
+            description?: string | null;
+            channelType?: components["schemas"]["ChannelType"];
+        };
+        ChannelUpdate: {
+            name?: string;
+            description?: string | null;
+            channelType?: components["schemas"]["ChannelType"];
+        };
+        MessageCreate: {
+            body: string;
+        };
+        MessageUpdate: {
+            body: string;
+        };
         MoodboardSuccess: {
             /** @constant */
             success: true;

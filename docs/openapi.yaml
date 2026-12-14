@@ -30,6 +30,7 @@ tags:
   - name: Edit
   - name: Finance
   - name: Moodboards
+  - name: Channels
   - name: Call Sheets
 security:
   - bearerAuth: []
@@ -2416,6 +2417,329 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MoodboardCardSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/channels:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+    get:
+      tags: [Channels]
+      summary: List channels
+      description: Requires the channels.read capability.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated channels
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Channels]
+      summary: Create a channel
+      description: Requires the channels.manage capability. The name is unique inside the production, compared without case.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChannelCreate"
+      responses:
+        "201":
+          description: Channel created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /productions/{productionId}/channels/{channelId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Channels]
+      summary: Get a channel
+      description: Requires the channels.read capability.
+      responses:
+        "200":
+          description: Channel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Channels]
+      summary: Update a channel
+      description: Requires the channels.manage capability. At least one field is required. Omitted fields keep their stored value and an explicit null clears the description.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChannelUpdate"
+      responses:
+        "200":
+          description: Channel updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Channels]
+      summary: Delete a channel
+      description: Requires the channels.manage capability. The messages of the channel are removed with it.
+      responses:
+        "200":
+          description: Channel deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/channels/{channelId}/messages:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Channels]
+      summary: List the root messages of a channel
+      description: Requires the channels.read capability. Only the root messages are returned; the replies of a thread are read from the replies route.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [createdAt, updatedAt]
+      responses:
+        "200":
+          description: Paginated messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageListSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Channels]
+      summary: Post a message
+      description: Requires the channels.read capability. An announcements channel additionally requires channels.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageCreate"
+      responses:
+        "201":
+          description: Message posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/channels/{channelId}/messages/{messageId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Channels]
+      summary: Get a message
+      description: Requires the channels.read capability.
+      responses:
+        "200":
+          description: Message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Channels]
+      summary: Edit a message
+      description: Requires the channels.read capability. Only the author of a message can change it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageUpdate"
+      responses:
+        "200":
+          description: Message updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Channels]
+      summary: Delete a message
+      description: Requires the channels.read capability. Only the author of a message can delete it. Deleting a root message removes its replies with it.
+      responses:
+        "200":
+          description: Message deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /productions/{productionId}/channels/{channelId}/messages/{messageId}/replies:
+    parameters:
+      - $ref: "#/components/parameters/ProductionId"
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Channels]
+      summary: List the replies of a thread
+      description: Requires the channels.read capability. A thread has exactly two levels, so the replies are the children of the root message.
+      responses:
+        "200":
+          description: Thread replies
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageReplyListSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Channels]
+      summary: Reply to a message
+      description: Requires the channels.read capability. An announcements channel additionally requires channels.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageCreate"
+      responses:
+        "201":
+          description: Reply posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
         "400":
           $ref: "#/components/responses/ValidationError"
         "401":
@@ -5110,6 +5434,211 @@ components:
     MoodboardCardType:
       type: string
       enum: [IMAGE, TEXT, COLOUR_SWATCH]
+    ChannelType:
+      type: string
+      enum: [GENERAL, ANNOUNCEMENTS]
+    ChannelSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Channel"
+    ChannelListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Channel"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    MessageSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Message"
+    MessageListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, pageInfo]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Message"
+            pageInfo:
+              $ref: "#/components/schemas/PageInfo"
+    MessageReplyListSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+    Channel:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          productionId,
+          name,
+          description,
+          channelType,
+          messageCount,
+          createdBy,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        description:
+          type: [string, "null"]
+          maxLength: 500
+        channelType:
+          $ref: "#/components/schemas/ChannelType"
+        messageCount:
+          type: integer
+          minimum: 0
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Message:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          channelId,
+          productionId,
+          authorId,
+          body,
+          parentMessageId,
+          replyCount,
+          createdAt,
+          updatedAt,
+          editedAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        productionId:
+          type: string
+          format: uuid
+        authorId:
+          type: string
+          format: uuid
+        body:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        parentMessageId:
+          type: [string, "null"]
+          format: uuid
+        replyCount:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        editedAt:
+          type: [string, "null"]
+          format: date-time
+    ChannelCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        description:
+          type: [string, "null"]
+          maxLength: 500
+        channelType:
+          $ref: "#/components/schemas/ChannelType"
+    ChannelUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        description:
+          type: [string, "null"]
+          maxLength: 500
+        channelType:
+          $ref: "#/components/schemas/ChannelType"
+    MessageCreate:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 10000
+    MessageUpdate:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 10000
     MoodboardSuccess:
       type: object
       additionalProperties: false

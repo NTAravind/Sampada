@@ -1,9 +1,11 @@
 import type {
   CallSheetListQuery,
   CastingActorListQuery,
+  ChannelListQuery,
   CrewMemberListQuery,
   EditEntryListQuery,
   ExpenseClaimListQuery,
+  MessageListQuery,
   MoodboardListQuery,
   SceneListQuery,
   ShotListQuery,
@@ -899,6 +901,100 @@ export function createSampadaClient(options: SampadaClientOptions) {
             method: "POST",
             body: createFileFormData(file, fileName ?? "moodboard-image"),
           },
+        ),
+    },
+
+    channels: {
+      list: (productionId: string, query: ChannelListQuery = {}) =>
+        request<ApiSchemas["ChannelListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels`,
+          { query },
+        ),
+      create: (productionId: string, input: ApiSchemas["ChannelCreate"]) =>
+        request<ApiSchemas["ChannelSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels`,
+          { method: "POST", body: input },
+        ),
+      get: (productionId: string, channelId: string) =>
+        request<ApiSchemas["ChannelSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}`,
+        ),
+      update: (
+        productionId: string,
+        channelId: string,
+        input: ApiSchemas["ChannelUpdate"],
+      ) =>
+        request<ApiSchemas["ChannelSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}`,
+          { method: "PATCH", body: input },
+        ),
+      remove: (productionId: string, channelId: string) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}`,
+          { method: "DELETE" },
+        ),
+      listMessages: (
+        productionId: string,
+        channelId: string,
+        query: MessageListQuery = {},
+      ) =>
+        request<ApiSchemas["MessageListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}/messages`,
+          { query },
+        ),
+      createMessage: (
+        productionId: string,
+        channelId: string,
+        input: ApiSchemas["MessageCreate"],
+      ) =>
+        request<ApiSchemas["MessageSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}/messages`,
+          { method: "POST", body: input },
+        ),
+      getMessage: (
+        productionId: string,
+        channelId: string,
+        messageId: string,
+      ) =>
+        request<ApiSchemas["MessageSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
+        ),
+      updateMessage: (
+        productionId: string,
+        channelId: string,
+        messageId: string,
+        input: ApiSchemas["MessageUpdate"],
+      ) =>
+        request<ApiSchemas["MessageSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
+          { method: "PATCH", body: input },
+        ),
+      removeMessage: (
+        productionId: string,
+        channelId: string,
+        messageId: string,
+      ) =>
+        request<DeleteResult>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
+          { method: "DELETE" },
+        ),
+      listReplies: (
+        productionId: string,
+        channelId: string,
+        messageId: string,
+      ) =>
+        request<ApiSchemas["MessageReplyListSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}/replies`,
+        ),
+      reply: (
+        productionId: string,
+        channelId: string,
+        messageId: string,
+        input: ApiSchemas["MessageCreate"],
+      ) =>
+        request<ApiSchemas["MessageSuccess"]["data"]>(
+          `/productions/${encodeURIComponent(productionId)}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}/replies`,
+          { method: "POST", body: input },
         ),
     },
 

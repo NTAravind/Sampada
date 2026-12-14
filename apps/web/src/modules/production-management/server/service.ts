@@ -4,11 +4,13 @@ import type {
   BudgetOverviewDto,
   CallSheetDto,
   CastingActorDto,
+  ChannelDto,
   CrewMemberDto,
   DepartmentDto,
   EditEntryDto,
   ExpenseClaimDto,
   ExpenseReceiptMimeType,
+  MessageDto,
   MoodboardCardDto,
   MoodboardDetailDto,
   MoodboardDto,
@@ -32,6 +34,9 @@ import type {
   CastingActorCreateInput,
   CastingActorListQueryInput,
   CastingActorUpdateInput,
+  ChannelCreateInput,
+  ChannelListQueryInput,
+  ChannelUpdateInput,
   CrewAvailabilityUpdateInput,
   CrewMemberCreateInput,
   CrewMemberListQueryInput,
@@ -47,6 +52,9 @@ import type {
   ExpenseClaimReviewInput,
   ExpenseClaimReimbursementInput,
   ExpenseClaimUpdateInput,
+  MessageCreateInput,
+  MessageListQueryInput,
+  MessageUpdateInput,
   MoodboardCardCreateInput,
   MoodboardCardMoveInput,
   MoodboardCardUpdateInput,
@@ -90,9 +98,11 @@ import {
   ProductionManagementRepository,
   type CallSheetListOptions,
   type CastingActorListOptions,
+  type ChannelListOptions,
   type CrewMemberListOptions,
   type EditEntryListOptions,
   type ExpenseClaimListOptions,
+  type MessageListOptions,
   type MoodboardListOptions,
   type SceneListOptions,
   type ShotListOptions,
@@ -636,6 +646,72 @@ export interface ProductionManagementRepositoryContract {
     filename: string | null,
     mimeType: MoodboardImageMimeType,
   ): Promise<MoodboardCardDto | null>;
+  listChannels(
+    productionId: string,
+    options: ChannelListOptions,
+  ): Promise<{ rows: ChannelDto[]; total: number }>;
+  findChannel(
+    productionId: string,
+    channelId: string,
+  ): Promise<ChannelDto | null>;
+  createChannel(
+    productionId: string,
+    values: {
+      name: string;
+      description: string | null;
+      channelType: Database["public"]["Enums"]["channel_type"];
+    },
+  ): Promise<ChannelDto | null>;
+  updateChannel(
+    productionId: string,
+    channelId: string,
+    values: {
+      name: string;
+      description: string | null;
+      channelType: Database["public"]["Enums"]["channel_type"];
+    },
+  ): Promise<ChannelDto | null>;
+  deleteChannel(
+    productionId: string,
+    channelId: string,
+  ): Promise<string | null>;
+  listMessages(
+    productionId: string,
+    channelId: string,
+    options: MessageListOptions,
+  ): Promise<{ rows: MessageDto[]; total: number }>;
+  listMessageReplies(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<MessageDto[]>;
+  findMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<MessageDto | null>;
+  createMessage(
+    productionId: string,
+    channelId: string,
+    body: string,
+  ): Promise<MessageDto | null>;
+  replyToMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+    body: string,
+  ): Promise<MessageDto | null>;
+  updateMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+    body: string,
+  ): Promise<MessageDto | null>;
+  deleteMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<string | null>;
 }
 
 export class ProductionManagementService {
@@ -3092,6 +3168,361 @@ export class ProductionManagementService {
         ...(conflictMessage ? { conflictMessage } : {}),
         ...(foreignKeyMessage ? { foreignKeyMessage } : {}),
       });
+    }
+  }
+
+  // Phase 6A — communication ----------------------------------------------------
+
+  async listChannels(
+    productionId: string,
+    input: ChannelListQueryInput,
+  ): Promise<PaginatedResponse<ChannelDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The channels could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listChannels(
+          productionId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.search ? { search: input.search } : {}),
+            ...(input.sort ? { sort: input.sort } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  async getChannel(
+    productionId: string,
+    channelId: string,
+  ): Promise<ChannelDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The channel could not be loaded.",
+      async () => {
+        const channel = await this.repository.findChannel(
+          productionId,
+          channelId,
+        );
+        if (!channel) {
+          throw notFound("The channel was not found.");
+        }
+        return channel;
+      },
+    );
+  }
+
+  async createChannel(
+    productionId: string,
+    input: ChannelCreateInput,
+  ): Promise<ChannelDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.manage",
+    );
+    return this.withDatabaseError(
+      "The channel could not be created.",
+      async () => {
+        const channel = await this.repository.createChannel(productionId, {
+          name: input.name,
+          description: input.description ?? null,
+          channelType: input.channelType ?? "GENERAL",
+        });
+        if (!channel) {
+          throw notFound("The channel was not found.");
+        }
+        return channel;
+      },
+      "A channel with that name already exists in this production.",
+    );
+  }
+
+  async updateChannel(
+    productionId: string,
+    channelId: string,
+    input: ChannelUpdateInput,
+  ): Promise<ChannelDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.manage",
+    );
+    const current = await this.repository.findChannel(productionId, channelId);
+    if (!current) {
+      throw notFound("The channel was not found.");
+    }
+    return this.withDatabaseError(
+      "The channel could not be updated.",
+      async () => {
+        const channel = await this.repository.updateChannel(
+          productionId,
+          channelId,
+          {
+            name: input.name ?? current.name,
+            description:
+              input.description === undefined
+                ? current.description
+                : input.description,
+            channelType: input.channelType ?? current.channelType,
+          },
+        );
+        if (!channel) {
+          throw notFound("The channel was not found.");
+        }
+        return channel;
+      },
+      "A channel with that name already exists in this production.",
+    );
+  }
+
+  async removeChannel(
+    productionId: string,
+    channelId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.manage",
+    );
+    return this.withDatabaseError(
+      "The channel could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteChannel(productionId, channelId);
+        if (!id) {
+          throw notFound("The channel was not found.");
+        }
+        return { id };
+      },
+    );
+  }
+
+  async listMessages(
+    productionId: string,
+    channelId: string,
+    input: MessageListQueryInput,
+  ): Promise<PaginatedResponse<MessageDto>> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    await this.requireChannel(productionId, channelId);
+    return this.withDatabaseError(
+      "The messages could not be loaded.",
+      async () => {
+        const { rows, total } = await this.repository.listMessages(
+          productionId,
+          channelId,
+          {
+            page: input.page,
+            pageSize: input.pageSize,
+            ...(input.sort ? { sort: input.sort } : {}),
+          },
+        );
+        return {
+          items: rows,
+          pageInfo: pageInfo(input.page, input.pageSize, total),
+        };
+      },
+    );
+  }
+
+  async getMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<MessageDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    await this.requireChannel(productionId, channelId);
+    return this.withDatabaseError(
+      "The message could not be loaded.",
+      async () => {
+        const message = await this.repository.findMessage(
+          productionId,
+          channelId,
+          messageId,
+        );
+        if (!message) {
+          throw notFound("The message was not found.");
+        }
+        return message;
+      },
+    );
+  }
+
+  async createMessage(
+    productionId: string,
+    channelId: string,
+    input: MessageCreateInput,
+  ): Promise<MessageDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The message could not be posted.",
+      async () => {
+        const message = await this.repository.createMessage(
+          productionId,
+          channelId,
+          input.body,
+        );
+        if (!message) {
+          throw notFound("The message was not found.");
+        }
+        return message;
+      },
+      "Only a producer can post in an announcements channel.",
+    );
+  }
+
+  async replyToMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+    input: MessageCreateInput,
+  ): Promise<MessageDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The reply could not be posted.",
+      async () => {
+        const message = await this.repository.replyToMessage(
+          productionId,
+          channelId,
+          messageId,
+          input.body,
+        );
+        if (!message) {
+          throw notFound("The message was not found.");
+        }
+        return message;
+      },
+      "Only a producer can post in an announcements channel.",
+    );
+  }
+
+  async updateMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+    input: MessageUpdateInput,
+  ): Promise<MessageDto> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The message could not be updated.",
+      async () => {
+        const message = await this.repository.updateMessage(
+          productionId,
+          channelId,
+          messageId,
+          input.body,
+        );
+        if (!message) {
+          throw notFound("The message was not found.");
+        }
+        return message;
+      },
+      "You can only change your own messages.",
+    );
+  }
+
+  async removeMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<{ id: string }> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    return this.withDatabaseError(
+      "The message could not be deleted.",
+      async () => {
+        const id = await this.repository.deleteMessage(
+          productionId,
+          channelId,
+          messageId,
+        );
+        if (!id) {
+          throw notFound("The message was not found.");
+        }
+        return { id };
+      },
+      "You can only change your own messages.",
+    );
+  }
+
+  async listMessageReplies(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<MessageDto[]> {
+    await requireProductionCapability(
+      this.supabase,
+      this.userId,
+      productionId,
+      "channels.read",
+    );
+    await this.requireChannel(productionId, channelId);
+    return this.withDatabaseError(
+      "The replies could not be loaded.",
+      async () =>
+        this.repository.listMessageReplies(productionId, channelId, messageId),
+    );
+  }
+
+  /**
+   * A message route only makes sense inside a channel of the production. The
+   * check keeps an outsider from learning whether a channel exists through the
+   * message routes.
+   */
+  private async requireChannel(
+    productionId: string,
+    channelId: string,
+  ): Promise<void> {
+    const channel = await this.repository.findChannel(productionId, channelId);
+    if (!channel) {
+      throw notFound("The channel was not found.");
     }
   }
 }

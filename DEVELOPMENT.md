@@ -58,7 +58,7 @@ pnpm db:stop
 pnpm db:reset
 ```
 
-`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, the Phase 3 shooting workflow, the Phase 4 editorial cut list, the Phase 5A finance domain, and the Phase 5B moodboard canvas), and applies `supabase/seed.sql`.
+`db:reset` recreates the local database, applies every migration (Phase 1, Phase 2 production management, the Phase 3 shooting workflow, the Phase 4 editorial cut list, the Phase 5A finance domain, the Phase 5B moodboard canvas, and the Phase 6A communication workflow), and applies `supabase/seed.sql`.
 
 Check status, logs, schema health, and migration drift:
 
@@ -102,8 +102,9 @@ The repository currently contains:
 - the complete Phase 4 `/api/v1` editorial cut-list backend (entries, CSV and EDL summaries);
 - the complete Phase 5A `/api/v1` finance backend (budget sandbox, shot VFX estimates, departmental budgets, expense claims, private receipts);
 - the complete Phase 5B `/api/v1` moodboard backend (boards, image/text/colour-swatch cards, the grid-snapped drag path, optimistic concurrency, private images);
-- Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B methods in the shared `@sampada/api-client`;
-- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, shooting, the editorial cut list, budgets, expenses, and moodboards.
+- the complete Phase 6A `/api/v1` communication backend (channels, messages, two-level threads, the announcements rule, the author-only message rule);
+- Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A methods in the shared `@sampada/api-client`;
+- role-aware production-management screens in web and mobile for crew, tasks, casting, planning scenes, call sheets, shooting, the editorial cut list, budgets, expenses, moodboards, and channels.
 
 The screens use the same client methods as other API consumers. Browser E2E is covered locally by the Playwright suite; physical-device verification remains outstanding.
 
@@ -144,9 +145,10 @@ Current unit coverage includes:
 - cut list payload building, timecode/reel/transition validation, and CSV/CMX3600 EDL summary generation;
 - the VFX budget sandbox projection (which shot methods contribute, contingency handling, and the over-cap flags);
 - the finance payload builders and the expense-claim receipt cleanup on deletion;
-- the moodboard payload builders, the shared grid snap, the zoom clamp, the moodboard service capability gates and partial-update merging, and the moodboard image cleanup on card and board deletion.
+- the moodboard payload builders, the shared grid snap, the zoom clamp, the moodboard service capability gates and partial-update merging, and the moodboard image cleanup on card and board deletion;
+- the channel and message payload builders, the channel service capability gates, and the partial-update merging of a channel.
 
-The Phase 2/Phase 3/Phase 4/Phase 5A/Phase 5B production-management module has focused unit tests across its service, repository, payload, and summary files, covering partial-update merging, capability gating, RPC argument construction, and summary formatting.
+The Phase 2/Phase 3/Phase 4/Phase 5A/Phase 5B/Phase 6A production-management module has focused unit tests across its service, repository, payload, and summary files, covering partial-update merging, capability gating, RPC argument construction, and summary formatting.
 
 ### Database tests
 
@@ -164,6 +166,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - Phase 4 `edit_entries` schema, enum, capability gates, duplicate/take-mismatch conflicts, and cleanup order;
 - Phase 5A `production_budgets`/`departments`/`expense_claims` schema, both enums, the seeded departments, capability gates, the expense-claim state machine, receipt metadata, and the cleanup order that removes claims before departments;
 - Phase 5B `moodboards`/`moodboard_cards` schema, the card-type enum, capability gates, the grid snap, the optimistic-concurrency rejection, the storage policies, and the cleanup order that removes cards before boards;
+- Phase 6A `channels`/`messages` schema, the `channel_type` enum, the unique channel name, the capability gates, the announcements rule, the author-only message rule, the two-level thread rule, the maintained reply count, and the cleanup order that removes messages before channels;
 - `security invoker` public wrappers and `security definer` private implementations;
 - direct-write denial;
 - crew self-scope and availability ownership;
@@ -172,7 +175,7 @@ The pgTAP suite runs in transactions and rolls back its fixtures. It tests RLS a
 - planning-scene ownership and cross-production reference rejection;
 - nested call-sheet replacement, duplication, conflicts, and transactional audit/event writes.
 
-The current local run covers six SQL files with 303 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
+The current local run covers seven SQL files with 356 pgTAP assertions. The assertions are scoped to the production and entity created by each test file, so the suite stays deterministic even when the local database also holds rows written by the API integration suite.
 
 ### API integration tests
 
@@ -228,7 +231,10 @@ The suite covers:
 - the VFX budget projection, cap update, shot estimate, and departmental budget creation (Phase 5A);
 - the expense-claim lifecycle from submission through approval and reimbursement (Phase 5A);
 - moodboard creation, card creation, the grid-snapped drag, and the persisted layout after a reload (Phase 5B);
-- the colour-swatch card edit, the card deletion, and the board deletion (Phase 5B).
+- the colour-swatch card edit, the card deletion, and the board deletion (Phase 5B);
+- channel creation, message posting, and the persisted message after a reload (Phase 6A);
+- a thread reply and the maintained reply count (Phase 6A);
+- the channel deletion and the empty state it leaves behind (Phase 6A).
 
 ### Phase 2
 
@@ -277,7 +283,17 @@ The suite covers:
 - the card edit and the private image upload with a signed URL;
 - the card and board deletion.
 
-The suite contains 47 focused tests across the Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B files.
+### Phase 6A
+
+- authentication and production isolation for channels and messages;
+- channel CRUD and the duplicate-channel conflict;
+- message posting, listing, and the complete-replacement update;
+- the thread reply path and the maintained reply count;
+- the denial of a post in an announcements channel without `channels.manage`;
+- the author-only rule for a message edit and a message delete;
+- the channel deletion and the cascade to its messages.
+
+The suite contains 60 focused tests across the Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A files.
 
 The suite cleans up created productions. Local Auth users created by the test remain in the local Auth schema; `db:reset` removes them.
 
@@ -369,6 +385,13 @@ api.moodboards.moveCard(productionId, moodboardId, cardId, {
   expectedVersion: 3,
 });
 api.moodboards.uploadCardImage(productionId, moodboardId, cardId, file);
+api.channels.list(productionId);
+api.channels.create(productionId, { name: "Production talk" });
+api.channels.createMessage(productionId, channelId, {
+  body: "Call sheet is out.",
+});
+api.channels.reply(productionId, channelId, messageId, { body: "Location 4." });
+api.channels.listReplies(productionId, channelId, messageId);
 ```
 
 For call-sheet updates, an omitted `scenes`, `crew`, or `cast` array retains the existing list. A supplied array replaces that complete child list.
@@ -384,7 +407,7 @@ pnpm --filter @sampada/mobile build
 
 The mobile app uses the same API base URL and Supabase publishable key as web. Its persisted Supabase session is stored in Expo SecureStore, not AsyncStorage.
 
-The mobile app exposes Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B production-management resource screens (including the **Shooting**, **Edit**, **Budget**, **Expenses**, and **Moodboards** resources) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
+The mobile app exposes Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A production-management resource screens (including the **Shooting**, **Edit**, **Budget**, **Expenses**, **Moodboards**, and **Channels** resources) through the shared client. A physical-device run requires host-reachable API and Supabase URLs; that device verification has not been performed.
 
 ## Troubleshooting
 
@@ -420,6 +443,14 @@ The card was changed by someone else after the client loaded it. The card carrie
 ### A moodboard card lands off the grid
 
 The server snaps a position to the shared eight-unit grid (`MOODBOARD_GRID_SIZE` in `@sampada/types`, mirrored by `private.snap_to_moodboard_grid`). A position that is not a multiple of eight is rounded to the nearest step, so the client and the database always agree on the persisted layout.
+
+### A message post returns `403 FORBIDDEN`
+
+Check the channel type. A post in an `ANNOUNCEMENTS` channel requires `channels.manage`, which only an owner and a producer hold; every other member receives "Only a producer can post in an announcements channel." A post in a `GENERAL` channel requires only `channels.read`.
+
+### A message edit or delete returns `403 FORBIDDEN`
+
+Only the author of a message can change or remove it. The database resolves the author from the stored row, so the client cannot change the author of a message.
 
 ### A `CREW_MEMBER` receives `403` for a list endpoint
 

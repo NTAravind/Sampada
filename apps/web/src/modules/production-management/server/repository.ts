@@ -7,12 +7,14 @@ import type {
   CallSheetSceneDto,
   CastingActorDto,
   CastingPhotoMimeType,
+  ChannelDto,
   CrewMemberDto,
   DepartmentDto,
   EditEntryDto,
   EditEntryValues,
   ExpenseClaimDto,
   ExpenseReceiptMimeType,
+  MessageDto,
   MoodboardCardDto,
   MoodboardDto,
   MoodboardImageMimeType,
@@ -53,6 +55,8 @@ type DepartmentTotalRow =
   Database["public"]["Views"]["department_budget_totals"]["Row"];
 type MoodboardRow = Database["public"]["Tables"]["moodboards"]["Row"];
 type MoodboardCardRow = Database["public"]["Tables"]["moodboard_cards"]["Row"];
+type ChannelRow = Database["public"]["Tables"]["channels"]["Row"];
+type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
 
 /**
  * An expense claim joined with its department. The claimant display name is
@@ -120,6 +124,19 @@ export interface MoodboardListOptions {
   pageSize: number;
   search?: string;
   sort?: "title" | "createdAt" | "updatedAt";
+}
+
+export interface ChannelListOptions {
+  page: number;
+  pageSize: number;
+  search?: string;
+  sort?: "name" | "createdAt" | "updatedAt";
+}
+
+export interface MessageListOptions {
+  page: number;
+  pageSize: number;
+  sort?: "createdAt" | "updatedAt";
 }
 
 export interface CrewMemberListOptions {
@@ -336,6 +353,35 @@ function toMoodboardCardDto(
     createdBy: row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function toChannelDto(row: ChannelRow, messageCount: number): ChannelDto {
+  return {
+    id: row.id,
+    productionId: row.production_id,
+    name: row.name,
+    description: row.description,
+    channelType: row.channel_type,
+    messageCount,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toMessageDto(row: MessageRow): MessageDto {
+  return {
+    id: row.id,
+    channelId: row.channel_id,
+    productionId: row.production_id,
+    authorId: row.author_id,
+    body: row.body,
+    parentMessageId: row.parent_message_id,
+    replyCount: row.reply_count,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    editedAt: row.edited_at,
   };
 }
 
@@ -3204,5 +3250,307 @@ export class ProductionManagementRepository {
         row.image_path ? (signedUrlByPath.get(row.image_path) ?? null) : null,
       ),
     );
+  }
+
+  // Phase 6A — communication ----------------------------------------------------
+
+  async listChannels(
+    productionId: string,
+    options: ChannelListOptions,
+  ): Promise<RepositoryPage<ChannelDto>> {
+    let query = this.supabase
+      .from("channels")
+      .select("*", { count: "exact" })
+      .eq("production_id", productionId);
+
+    if (options.search) {
+      query = query.ilike("name", `%${escapeLikePattern(options.search)}%`);
+    }
+
+    const sort = options.sort ?? "updatedAt";
+    const sortColumn =
+      sort === "name"
+        ? "name"
+        : sort === "createdAt"
+          ? "created_at"
+          : "updated_at";
+    const { start, end } = pageRange(options.page, options.pageSize);
+    const { data, error, count } = await query
+      .order(sortColumn, { ascending: sort === "name" })
+      .order("id", { ascending: true })
+      .range(start, end);
+
+    assertDatabaseSuccess(error);
+    const rows = data ?? [];
+    const messageCounts = await this.countChannelMessages(
+      productionId,
+      rows.map((row) => row.id),
+    );
+
+    return {
+      rows: rows.map((row) =>
+        toChannelDto(row, messageCounts.get(row.id) ?? 0),
+      ),
+      total: count ?? rows.length,
+    };
+  }
+
+  async findChannel(
+    productionId: string,
+    channelId: string,
+  ): Promise<ChannelDto | null> {
+    const { data, error } = await this.supabase
+      .from("channels")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("id", channelId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    const messageCounts = await this.countChannelMessages(productionId, [
+      data.id,
+    ]);
+    return toChannelDto(data, messageCounts.get(data.id) ?? 0);
+  }
+
+  async createChannel(
+    productionId: string,
+    values: {
+      name: string;
+      description: string | null;
+      channelType: Database["public"]["Enums"]["channel_type"];
+    },
+  ): Promise<ChannelDto | null> {
+    const args = {
+      target_production_id: productionId,
+      new_name: values.name,
+      new_description: values.description,
+      new_channel_type: values.channelType,
+    } as unknown as Database["public"]["Functions"]["create_channel"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("create_channel", args);
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findChannel(productionId, data.id);
+  }
+
+  async updateChannel(
+    productionId: string,
+    channelId: string,
+    values: {
+      name: string;
+      description: string | null;
+      channelType: Database["public"]["Enums"]["channel_type"];
+    },
+  ): Promise<ChannelDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_channel_id: channelId,
+      new_name: values.name,
+      new_description: values.description,
+      new_channel_type: values.channelType,
+    } as unknown as Database["public"]["Functions"]["update_channel"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("update_channel", args);
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return this.findChannel(productionId, data.id);
+  }
+
+  async deleteChannel(
+    productionId: string,
+    channelId: string,
+  ): Promise<string | null> {
+    const args = {
+      target_production_id: productionId,
+      target_channel_id: channelId,
+    } as unknown as Database["public"]["Functions"]["delete_channel"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("delete_channel", args);
+
+    assertDatabaseSuccess(error);
+    return data ?? null;
+  }
+
+  async listMessages(
+    productionId: string,
+    channelId: string,
+    options: MessageListOptions,
+  ): Promise<RepositoryPage<MessageDto>> {
+    const query = this.supabase
+      .from("messages")
+      .select("*", { count: "exact" })
+      .eq("production_id", productionId)
+      .eq("channel_id", channelId)
+      .is("parent_message_id", null);
+
+    const sort = options.sort ?? "createdAt";
+    const sortColumn = sort === "updatedAt" ? "updated_at" : "created_at";
+    const { start, end } = pageRange(options.page, options.pageSize);
+    const { data, error, count } = await query
+      .order(sortColumn, { ascending: !isDescendingSort(sort) })
+      .order("id", { ascending: true })
+      .range(start, end);
+
+    assertDatabaseSuccess(error);
+    const rows = data ?? [];
+    return {
+      rows: rows.map((row) => toMessageDto(row)),
+      total: count ?? rows.length,
+    };
+  }
+
+  async listMessageReplies(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<MessageDto[]> {
+    const { data, error } = await this.supabase
+      .from("messages")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("channel_id", channelId)
+      .eq("parent_message_id", messageId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
+
+    assertDatabaseSuccess(error);
+    return (data ?? []).map((row) => toMessageDto(row));
+  }
+
+  async findMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<MessageDto | null> {
+    const { data, error } = await this.supabase
+      .from("messages")
+      .select("*")
+      .eq("production_id", productionId)
+      .eq("channel_id", channelId)
+      .eq("id", messageId)
+      .maybeSingle();
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return toMessageDto(data);
+  }
+
+  async createMessage(
+    productionId: string,
+    channelId: string,
+    body: string,
+  ): Promise<MessageDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_channel_id: channelId,
+      new_body: body,
+    } as unknown as Database["public"]["Functions"]["create_message"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("create_message", args);
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return toMessageDto(data);
+  }
+
+  async replyToMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+    body: string,
+  ): Promise<MessageDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_channel_id: channelId,
+      target_message_id: messageId,
+      new_body: body,
+    } as unknown as Database["public"]["Functions"]["reply_to_message"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("reply_to_message", args);
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return toMessageDto(data);
+  }
+
+  async updateMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+    body: string,
+  ): Promise<MessageDto | null> {
+    const args = {
+      target_production_id: productionId,
+      target_channel_id: channelId,
+      target_message_id: messageId,
+      new_body: body,
+    } as unknown as Database["public"]["Functions"]["update_message"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("update_message", args);
+
+    assertDatabaseSuccess(error);
+    if (!data) {
+      return null;
+    }
+    return toMessageDto(data);
+  }
+
+  async deleteMessage(
+    productionId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<string | null> {
+    const args = {
+      target_production_id: productionId,
+      target_channel_id: channelId,
+      target_message_id: messageId,
+    } as unknown as Database["public"]["Functions"]["delete_message"]["Args"];
+
+    const { data, error } = await this.supabase.rpc("delete_message", args);
+
+    assertDatabaseSuccess(error);
+    return data ?? null;
+  }
+
+  /**
+   * Counts the messages of the given channels in one round trip, so the channel
+   * list does not issue one count query per channel.
+   */
+  private async countChannelMessages(
+    productionId: string,
+    channelIds: string[],
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (channelIds.length === 0) {
+      return counts;
+    }
+
+    const { data, error } = await this.supabase
+      .from("messages")
+      .select("channel_id")
+      .eq("production_id", productionId)
+      .in("channel_id", channelIds);
+
+    assertDatabaseSuccess(error);
+    for (const row of data ?? []) {
+      counts.set(row.channel_id, (counts.get(row.channel_id) ?? 0) + 1);
+    }
+    return counts;
   }
 }

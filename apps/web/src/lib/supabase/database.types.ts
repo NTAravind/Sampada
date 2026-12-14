@@ -375,6 +375,47 @@ export type Database = {
           },
         ]
       }
+      channels: {
+        Row: {
+          channel_type: Database["public"]["Enums"]["channel_type"]
+          created_at: string
+          created_by: string
+          description: string | null
+          id: string
+          name: string
+          production_id: string
+          updated_at: string
+        }
+        Insert: {
+          channel_type?: Database["public"]["Enums"]["channel_type"]
+          created_at?: string
+          created_by: string
+          description?: string | null
+          id?: string
+          name: string
+          production_id: string
+          updated_at?: string
+        }
+        Update: {
+          channel_type?: Database["public"]["Enums"]["channel_type"]
+          created_at?: string
+          created_by?: string
+          description?: string | null
+          id?: string
+          name?: string
+          production_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "channels_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       crew_members: {
         Row: {
           availability: Database["public"]["Enums"]["crew_availability"]
@@ -713,6 +754,67 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "invitations_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      messages: {
+        Row: {
+          author_id: string
+          body: string
+          channel_id: string
+          created_at: string
+          edited_at: string | null
+          id: string
+          parent_message_id: string | null
+          production_id: string
+          reply_count: number
+          updated_at: string
+        }
+        Insert: {
+          author_id: string
+          body: string
+          channel_id: string
+          created_at?: string
+          edited_at?: string | null
+          id?: string
+          parent_message_id?: string | null
+          production_id: string
+          reply_count?: number
+          updated_at?: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          channel_id?: string
+          created_at?: string
+          edited_at?: string | null
+          id?: string
+          parent_message_id?: string | null
+          production_id?: string
+          reply_count?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_channel_id_production_id_fkey"
+            columns: ["channel_id", "production_id"]
+            isOneToOne: false
+            referencedRelation: "channels"
+            referencedColumns: ["id", "production_id"]
+          },
+          {
+            foreignKeyName: "messages_parent_message_id_channel_id_fkey"
+            columns: ["parent_message_id", "channel_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id", "channel_id"]
+          },
+          {
+            foreignKeyName: "messages_production_id_fkey"
             columns: ["production_id"]
             isOneToOne: false
             referencedRelation: "productions"
@@ -1645,6 +1747,30 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_channel: {
+        Args: {
+          new_channel_type: Database["public"]["Enums"]["channel_type"]
+          new_description: string
+          new_name: string
+          target_production_id: string
+        }
+        Returns: {
+          channel_type: Database["public"]["Enums"]["channel_type"]
+          created_at: string
+          created_by: string
+          description: string | null
+          id: string
+          name: string
+          production_id: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "channels"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_crew_member: {
         Args: {
           crew_availability?: Database["public"]["Enums"]["crew_availability"]
@@ -1786,6 +1912,31 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "expense_claims"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_message: {
+        Args: {
+          new_body: string
+          target_channel_id: string
+          target_production_id: string
+        }
+        Returns: {
+          author_id: string
+          body: string
+          channel_id: string
+          created_at: string
+          edited_at: string | null
+          id: string
+          parent_message_id: string | null
+          production_id: string
+          reply_count: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "messages"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -2094,6 +2245,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      delete_channel: {
+        Args: { target_channel_id: string; target_production_id: string }
+        Returns: string
+      }
       delete_crew_member: {
         Args: { target_crew_member_id: string; target_production_id: string }
         Returns: string
@@ -2108,6 +2263,14 @@ export type Database = {
       }
       delete_expense_claim: {
         Args: { target_expense_id: string; target_production_id: string }
+        Returns: string
+      }
+      delete_message: {
+        Args: {
+          target_channel_id: string
+          target_message_id: string
+          target_production_id: string
+        }
         Returns: string
       }
       delete_moodboard: {
@@ -2292,6 +2455,32 @@ export type Database = {
         Args: { target_member_id: string; target_production_id: string }
         Returns: string
       }
+      reply_to_message: {
+        Args: {
+          new_body: string
+          target_channel_id: string
+          target_message_id: string
+          target_production_id: string
+        }
+        Returns: {
+          author_id: string
+          body: string
+          channel_id: string
+          created_at: string
+          edited_at: string | null
+          id: string
+          parent_message_id: string | null
+          production_id: string
+          reply_count: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       set_shot_vfx_estimate: {
         Args: {
           new_estimated_vfx_cost: number
@@ -2441,6 +2630,31 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "casting_actors"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_channel: {
+        Args: {
+          new_channel_type: Database["public"]["Enums"]["channel_type"]
+          new_description: string
+          new_name: string
+          target_channel_id: string
+          target_production_id: string
+        }
+        Returns: {
+          channel_type: Database["public"]["Enums"]["channel_type"]
+          created_at: string
+          created_by: string
+          description: string | null
+          id: string
+          name: string
+          production_id: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "channels"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -2622,6 +2836,32 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "expense_claims"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_message: {
+        Args: {
+          new_body: string
+          target_channel_id: string
+          target_message_id: string
+          target_production_id: string
+        }
+        Returns: {
+          author_id: string
+          body: string
+          channel_id: string
+          created_at: string
+          edited_at: string | null
+          id: string
+          parent_message_id: string | null
+          production_id: string
+          reply_count: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "messages"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -2932,6 +3172,7 @@ export type Database = {
         | "IN_CONSIDERATION"
         | "SELECTED"
         | "REJECTED"
+      channel_type: "GENERAL" | "ANNOUNCEMENTS"
       crew_availability: "AVAILABLE" | "LIMITED" | "UNAVAILABLE"
       crew_department:
         | "DIRECTION"
@@ -3108,6 +3349,7 @@ export const Constants = {
         "SELECTED",
         "REJECTED",
       ],
+      channel_type: ["GENERAL", "ANNOUNCEMENTS"],
       crew_availability: ["AVAILABLE", "LIMITED", "UNAVAILABLE"],
       crew_department: [
         "DIRECTION",

@@ -2,12 +2,15 @@ import {
   CALL_SHEET_SCENE_COMPLETION_STATUSES,
   CALL_SHEET_STATUSES,
   CASTING_STATUSES,
+  CHANNEL_TYPES,
   CREW_AVAILABILITIES,
   CREW_DEPARTMENTS,
   CONFIRMATION_STATUSES,
   EDIT_ENTRY_STATUSES,
   EXPENSE_CLAIM_STATUSES,
   EXPENSE_PAYMENT_MODES,
+  MESSAGE_BODY_MAX_LENGTH,
+  MESSAGE_BODY_MIN_LENGTH,
   MOODBOARD_CARD_TYPES,
   MOODBOARD_MAX_POSITION,
   MOODBOARD_MIN_POSITION,
@@ -1106,6 +1109,74 @@ export const moodboardListQuerySchema = phase2PaginationSchema
   })
   .strict();
 
+// Phase 6A — communication ----------------------------------------------------
+
+const channelNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Channel name must be at least 2 characters.")
+  .max(80, "Channel name must be 80 characters or less.");
+
+const channelDescriptionSchema = z
+  .string()
+  .trim()
+  .max(500, "Channel description must be 500 characters or less.")
+  .nullable()
+  .optional();
+
+const messageBodySchema = z
+  .string()
+  .trim()
+  .min(MESSAGE_BODY_MIN_LENGTH, "The message must not be empty.")
+  .max(
+    MESSAGE_BODY_MAX_LENGTH,
+    "The message must be 10000 characters or less.",
+  );
+
+export const channelCreateSchema = z
+  .object({
+    name: channelNameSchema,
+    description: channelDescriptionSchema,
+    channelType: z.enum(CHANNEL_TYPES).optional(),
+  })
+  .strict();
+
+export const channelUpdateSchema = z
+  .object({
+    name: channelNameSchema.optional(),
+    description: channelDescriptionSchema,
+    channelType: z.enum(CHANNEL_TYPES).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const messageCreateSchema = z
+  .object({
+    body: messageBodySchema,
+  })
+  .strict();
+
+export const messageUpdateSchema = z
+  .object({
+    body: messageBodySchema,
+  })
+  .strict();
+
+export const channelListQuerySchema = phase2PaginationSchema
+  .extend({
+    search: z.string().trim().max(120).optional(),
+    sort: z.enum(["name", "createdAt", "updatedAt"]).optional(),
+  })
+  .strict();
+
+export const messageListQuerySchema = phase2PaginationSchema
+  .extend({
+    sort: z.enum(["createdAt", "updatedAt"]).optional(),
+  })
+  .strict();
+
 // Type exports
 export type ShotCreateInput = z.infer<typeof shotCreateSchema>;
 export type ShotUpdateInput = z.infer<typeof shotUpdateSchema>;
@@ -1140,3 +1211,9 @@ export type MoodboardCardUpdateInput = z.infer<
 >;
 export type MoodboardCardMoveInput = z.infer<typeof moodboardCardMoveSchema>;
 export type MoodboardListQueryInput = z.infer<typeof moodboardListQuerySchema>;
+export type ChannelCreateInput = z.infer<typeof channelCreateSchema>;
+export type ChannelUpdateInput = z.infer<typeof channelUpdateSchema>;
+export type MessageCreateInput = z.infer<typeof messageCreateSchema>;
+export type MessageUpdateInput = z.infer<typeof messageUpdateSchema>;
+export type ChannelListQueryInput = z.infer<typeof channelListQuerySchema>;
+export type MessageListQueryInput = z.infer<typeof messageListQuerySchema>;

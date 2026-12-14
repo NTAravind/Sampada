@@ -2,7 +2,7 @@
 
 ## Security objectives
 
-The implemented Phase 1 through Phase 5B backend protects:
+The implemented Phase 1 through Phase 6A backend protects:
 
 - authenticated identity;
 - production membership and role boundaries;
@@ -15,10 +15,11 @@ The implemented Phase 1 through Phase 5B backend protects:
 - VFX budget, departmental budget, and expense-claim state transitions;
 - private moodboard-image storage;
 - moodboard and moodboard-card state transitions, including the optimistic-concurrency guard;
+- channel, message, and thread state transitions, including the announcements rule and the author-only rule;
 - audit and production-event history;
 - error responses and environment configuration.
 
-The web and mobile clients expose the Phase 1-5B workflows. Every Phase 2-5B flow is implemented and locally tested; the browser suite covers the core paths, and native-device behavior has not been run.
+The web and mobile clients expose the Phase 1-6A workflows. Every Phase 2-6A flow is implemented and locally tested; the browser suite covers the core paths, and native-device behavior has not been run.
 
 ## Trust boundaries
 
@@ -56,7 +57,7 @@ Client-provided user IDs, roles, owner status, capability claims, production own
 4. rejects invalid or expired tokens;
 5. returns the verified user and a user-scoped Supabase client.
 
-No service-role key is used by the Phase 1-5B API.
+No service-role key is used by the Phase 1-6A API.
 
 ## Authorization layers
 
@@ -72,8 +73,8 @@ Hiding a web/mobile control is not considered an authorization control. Missing 
 ## Production isolation
 
 - RLS policies scope production-owned rows to the caller's memberships and capabilities.
-- Every Phase 2, Phase 3, Phase 4, and Phase 5 table and child row carries `production_id`.
-- Composite `(id, production_id)` foreign keys prevent task assignees, call-sheet participants, scene references, shots, takes, cut list entries, and expense claims from crossing production boundaries.
+- Every Phase 2, Phase 3, Phase 4, Phase 5, Phase 5B, and Phase 6A table and child row carries `production_id`.
+- Composite `(id, production_id)` foreign keys prevent task assignees, call-sheet participants, scene references, shots, takes, cut list entries, expense claims, and messages from crossing production boundaries.
 - The API does not accept a role as proof of membership.
 - A production that is inaccessible to the caller returns `404`, not `403`, to avoid disclosing its existence.
 - The API integration and pgTAP suites create independent users/productions and verify denial in both directions.
@@ -93,6 +94,7 @@ The TypeScript capability map and PostgreSQL `private.role_has_capability` mirro
 - `edit.read`: read the editorial cut list.
 - `budgets.read`: read the VFX sandbox and the departmental budgets.
 - `moodboards.read`: read the boards and their cards.
+- `channels.read`: read the channels and the messages of the production.
 
 Shooting writes are separate capabilities: `shooting.manage` creates, updates, and deletes shots and takes, while `shots.approve` alone approves a shot against a take. `OWNER`, `PRODUCER`, `DIRECTOR`, and `FIRST_ASSISTANT_DIRECTOR` hold `shots.approve`; `DOP`, `CAMERA`, and `DIT` hold `shooting.manage` but not approval.
 
@@ -121,6 +123,20 @@ Moodboard access uses two capabilities:
 `OWNER` and `PRODUCER` hold both, and `DIRECTOR` holds both, because the director owns the creative references. Every other role holds neither. The capabilities already existed in the Phase 1 matrix, so Phase 5B did not widen any role's access.
 
 A move is additionally guarded by the per-card `version`: a client that loaded version 3 cannot overwrite a card that has already moved on to version 4. The database raises `object_not_in_prerequisite_state` (`55000`), which the API maps to `409 CONFLICT`, so a stale drag cannot silently overwrite someone else's work.
+
+### Communication capabilities
+
+Communication access uses two capabilities:
+
+- `channels.read`: read the channels and the messages of the production, and post in a `GENERAL` channel.
+- `channels.manage`: create, update, and delete channels, and post in an `ANNOUNCEMENTS` channel.
+
+`OWNER` and `PRODUCER` hold both. Every other production role holds `channels.read` only, so any member can take part in a conversation without being able to restructure it. The capabilities already existed in the Phase 1 matrix, so Phase 6A did not widen any role's access.
+
+Two rules are enforced in the database rather than in the application:
+
+- **The announcements rule.** Posting in an `ANNOUNCEMENTS` channel requires `channels.manage`, so an announcements channel stays write-once for the members. Every posting path, including the thread reply path, calls the same helper, so the rule cannot be bypassed by replying instead of posting.
+- **The author-only rule.** A message can only be edited or deleted by its author. The author is resolved from the stored row inside the database transaction, so a caller-supplied author is never trusted, and a member cannot edit or remove someone else's message.
 
 ### Assigned-scope capabilities
 
@@ -242,7 +258,9 @@ Audited operations include:
 - department create/update/delete;
 - expense claim create/update/receipt/approve/reject/reimburse/delete;
 - moodboard create/update/delete;
-- moodboard card create/update/move/image/delete.
+- moodboard card create/update/move/image/delete;
+- channel create/update/delete;
+- message create/update/delete, including a thread reply.
 
 The actor is derived from `auth.uid()`. Audit/event rows are not directly writable by the authenticated role and survive production deletion.
 
@@ -262,6 +280,9 @@ The actor is derived from `auth.uid()`. Audit/event rows are not directly writab
 - A moodboard title is 2-120 characters and a description is at most 2,000 characters.
 - A moodboard card position is bounded to `-100000..100000` canvas units and is snapped to the shared eight-unit grid by the database, so a client cannot persist an off-grid layout.
 - A card colour must match `^#[0-9A-Fa-f]{6}$`.
+- A channel name is 2-80 characters and a description is at most 500 characters. The channel name is unique inside the production, compared without case and without surrounding whitespace.
+- A message body is 1-10000 characters, and the database repeats the same check inside the transaction.
+- A thread has exactly two levels: the database rejects a reply whose parent is itself a reply, and a reply can never reference a message of another channel.
 
 ## Rate limiting
 
@@ -287,23 +308,23 @@ The current implementation is process-local and resets when the process restarts
 ## Database privileges
 
 - RLS is enabled on all public application tables.
-- Direct writes to production, membership, invitation, Phase 2 domain, Phase 3 shooting, Phase 4 cut list, Phase 5 finance, Phase 5B moodboard, audit, and event tables are revoked.
+- Direct writes to production, membership, invitation, Phase 2 domain, Phase 3 shooting, Phase 4 cut list, Phase 5 finance, Phase 5B moodboard, Phase 6A communication, audit, and event tables are revoked.
 - Profile updates are column-restricted.
 - Public RPCs are executable only by `authenticated`.
 - `private` implementations use `security definer`, fixed `search_path = ''`, qualified object names, and repeat authorization checks.
-- The public Phase 2, Phase 3, Phase 4, Phase 5, and Phase 5B wrappers remain `security invoker` and intentionally expose no elevated table privileges themselves.
+- The public Phase 2, Phase 3, Phase 4, Phase 5, Phase 5B, and Phase 6A wrappers remain `security invoker` and intentionally expose no elevated table privileges themselves.
 - The `department_budget_totals` view is created with `security_invoker = true`, so the expense-claim RLS policy stays in force while the view aggregates. It does not widen the set of claims a caller can read.
 
 ## Current limitations
 
 1. **Invitation delivery:** no email provider is configured; delivery is manual.
 2. **Rate limiting:** process-local, not distributed.
-3. **Hosted security verification:** the local Supabase environment is fully verified; the hosted project was exercised over HTTP for the Phase 1-5B flows, but the hosted dashboard settings (leaked-password protection, advisor findings) are still open owner actions.
-4. **Browser/native verification:** the Playwright suite covers sign-up, production creation, crew and task creation, the shooting workflow, the editorial cut list, the Phase 5A budget and expense flows, and the Phase 5B moodboard flows against the local stack; casting upload, call sheets, invitations, and native-device behavior were not exercised.
+3. **Hosted security verification:** the local Supabase environment is fully verified; the hosted project was exercised over HTTP for the Phase 1-6A flows, but the hosted dashboard settings (leaked-password protection, advisor findings) are still open owner actions.
+4. **Browser/native verification:** the Playwright suite covers sign-up, production creation, crew and task creation, the shooting workflow, the editorial cut list, the Phase 5A budget and expense flows, the Phase 5B moodboard flows, and the Phase 6A channel, message, and thread flows against the local stack; casting upload, call sheets, invitations, and native-device behavior were not exercised.
 5. **Account recovery/email templates:** Supabase defaults are used; product-specific templates are not implemented.
 6. **Security monitoring:** production alerting, WAF rules, and centralized log retention are deployment concerns not yet configured.
 7. **External media providers:** Cloudflare R2 and Google Drive are deferred. Only private Supabase Storage casting photos, expense receipts, and moodboard images are implemented.
-8. **Realtime:** `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, and `moodboard_cards` are in the `supabase_realtime` publication, but no client subscribes yet, so realtime authorization behavior is not exercised by any application code.
+8. **Realtime:** `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, and `moodboard_cards` are in the `supabase_realtime` publication, but no client subscribes to them yet. The Phase 6A `channels` and `messages` tables are published and subscribed by the web client, scoped to the active production; the RLS select policies still filter every Realtime payload, so the subscription cannot widen what a member may read.
 9. **Storage garbage collection:** deleting a production leaves its casting photos, expense receipts, and moodboard images in their private buckets. They are unreachable, but they are not removed. Deleting an expense claim does remove its receipt, and deleting a moodboard card or board removes the image objects of its cards.
 
 ## Verification
@@ -318,6 +339,6 @@ pnpm lint
 pnpm test
 ```
 
-The database suite independently tests RLS, SQL authorization, assigned scope, production isolation, storage policies, transactional Phase 2 operations, Phase 3 shooting authorization (capability gates, approval idempotency, cross-production shot/take references, cleanup order), Phase 4 cut list authorization (capability gates, duplicate-shot conflicts, take/shot mismatch rejection, cleanup order), Phase 5A finance authorization (budget/department/expense capability gates, the expense-claim state machine, receipt metadata, the duplicate-department-code conflict, and the cleanup order that removes claims before departments), and Phase 5B moodboard authorization (capability gates, the grid snap, the stale-version conflict, the storage policies, and the cleanup order that removes cards before boards). The API suite independently tests token authentication, service authorization, Phase 1 workflows, Phase 2 CRUD, private photo responses, call-sheet replacement/duplication, assigned-scope behavior, Phase 3 shot/take CRUD, approval capability checks, production isolation, Phase 4 cut list CRUD, summary exports, capability checks, production isolation, Phase 5A budget/department/expense CRUD, receipt upload, review lifecycle, and production isolation, and Phase 5B moodboard/card CRUD, the grid-snapped move, the stale-version conflict, the private image upload, and production isolation.
+The database suite independently tests RLS, SQL authorization, assigned scope, production isolation, storage policies, transactional Phase 2 operations, Phase 3 shooting authorization (capability gates, approval idempotency, cross-production shot/take references, cleanup order), Phase 4 cut list authorization (capability gates, duplicate-shot conflicts, take/shot mismatch rejection, cleanup order), Phase 5A finance authorization (budget/department/expense capability gates, the expense-claim state machine, receipt metadata, the duplicate-department-code conflict, and the cleanup order that removes claims before departments), Phase 5B moodboard authorization (capability gates, the grid snap, the stale-version conflict, the storage policies, and the cleanup order that removes cards before boards), and Phase 6A communication authorization (the `channels.read`/`channels.manage` capability gates, the announcements rule, the author-only message rule, the two-level thread rule, the maintained reply count, and the cleanup order that removes messages before channels). The API suite independently tests token authentication, service authorization, Phase 1 workflows, Phase 2 CRUD, private photo responses, call-sheet replacement/duplication, assigned-scope behavior, Phase 3 shot/take CRUD, approval capability checks, production isolation, Phase 4 cut list CRUD, summary exports, capability checks, production isolation, Phase 5A budget/department/expense CRUD, receipt upload, review lifecycle, and production isolation, Phase 5B moodboard/card CRUD, the grid-snapped move, the stale-version conflict, the private image upload, and production isolation, and Phase 6A channel/message/thread CRUD, the duplicate-channel conflict, the announcements rule, the author-only rule, and production isolation.
 
-The local run does not constitute native-device verification. The hosted project was exercised over HTTP (hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, approval, cut list, budget, department, expense, moodboard, and moodboard-card routes) with the verification records deleted afterwards, and the browser suite runs the real sign-up, production, crew, task, shooting, cut list, budget, expense, and moodboard flows against the local stack.
+The local run does not constitute native-device verification. The hosted project was exercised over HTTP (hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, approval, cut list, budget, department, expense, moodboard, moodboard-card, channel, message, and reply routes) with the verification records deleted afterwards, and the browser suite runs the real sign-up, production, crew, task, shooting, cut list, budget, expense, moodboard, channel, message, and thread flows against the local stack.

@@ -1,8 +1,10 @@
 import type {
   CallSheetDto,
+  ChannelDto,
   DepartmentDto,
   EditEntryDto,
   ExpenseClaimDto,
+  MessageDto,
   MoodboardCardDto,
   MoodboardDto,
   ShotDto,
@@ -34,6 +36,39 @@ const shotId = "10101010-1010-4101-8101-101010101010";
 const takeId = "20202020-2020-4202-8202-202020202020";
 const moodboardId = "80808080-8080-4808-8808-808080808080";
 const moodboardCardId = "90909090-9090-4909-8909-909090909090";
+const channelId = "70707070-7070-4707-8707-707070707070";
+const messageId = "60606060-6060-4606-8606-606060606060";
+
+function channelFixture(overrides: Partial<ChannelDto> = {}): ChannelDto {
+  return {
+    id: channelId,
+    productionId,
+    name: "Production talk",
+    description: "Day-to-day coordination.",
+    channelType: "GENERAL",
+    messageCount: 0,
+    createdBy: "user-id",
+    createdAt: "2026-12-14T00:00:00.000Z",
+    updatedAt: "2026-12-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function messageFixture(overrides: Partial<MessageDto> = {}): MessageDto {
+  return {
+    id: messageId,
+    channelId,
+    productionId,
+    authorId: "user-id",
+    body: "Call sheet is out.",
+    parentMessageId: null,
+    replyCount: 0,
+    createdAt: "2026-12-14T00:00:00.000Z",
+    updatedAt: "2026-12-14T00:00:00.000Z",
+    editedAt: null,
+    ...overrides,
+  };
+}
 
 function taskFixture(overrides: Partial<TaskDto> = {}): TaskDto {
   return {
@@ -360,6 +395,18 @@ function createRepository(
     moveMoodboardCard: vi.fn(async () => null),
     deleteMoodboardCard: vi.fn(async () => null),
     uploadMoodboardCardImage: vi.fn(async () => null),
+    listChannels: vi.fn(async () => ({ rows: [], total: 0 })),
+    findChannel: vi.fn(async () => null),
+    createChannel: vi.fn(async () => null),
+    updateChannel: vi.fn(async () => null),
+    deleteChannel: vi.fn(async () => null),
+    listMessages: vi.fn(async () => ({ rows: [], total: 0 })),
+    listMessageReplies: vi.fn(async () => []),
+    findMessage: vi.fn(async () => null),
+    createMessage: vi.fn(async () => null),
+    replyToMessage: vi.fn(async () => null),
+    updateMessage: vi.fn(async () => null),
+    deleteMessage: vi.fn(async () => null),
     ...overrides,
   } as ProductionManagementRepositoryContract;
 }
@@ -1199,5 +1246,162 @@ describe("ProductionManagementService", () => {
       },
     );
     expect(repository.updateMoodboardCard).not.toHaveBeenCalled();
+  });
+
+  it("gates the channel reads on channels.read and the writes on channels.manage", async () => {
+    const repository = createRepository({
+      createChannel: vi.fn(async () => channelFixture()),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.listChannels(productionId, { page: 1, pageSize: 25 });
+    expect(authorization.requireProductionCapability).toHaveBeenCalledWith(
+      expect.anything(),
+      "user-id",
+      productionId,
+      "channels.read",
+    );
+
+    await service.createChannel(productionId, { name: "Production talk" });
+    expect(authorization.requireProductionCapability).toHaveBeenCalledWith(
+      expect.anything(),
+      "user-id",
+      productionId,
+      "channels.manage",
+    );
+  });
+
+  it("defaults a new channel to a general channel", async () => {
+    const repository = createRepository({
+      createChannel: vi.fn(async () => channelFixture()),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.createChannel(productionId, { name: "Production talk" });
+
+    expect(repository.createChannel).toHaveBeenCalledWith(productionId, {
+      name: "Production talk",
+      description: null,
+      channelType: "GENERAL",
+    });
+  });
+
+  it("merges a partial channel update with the persisted channel", async () => {
+    const current = channelFixture();
+    const repository = createRepository({
+      findChannel: vi.fn(async () => current),
+      updateChannel: vi.fn(async () => current),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateChannel(productionId, current.id, {
+      channelType: "ANNOUNCEMENTS",
+    });
+
+    expect(repository.updateChannel).toHaveBeenCalledWith(
+      productionId,
+      current.id,
+      {
+        name: current.name,
+        description: current.description,
+        channelType: "ANNOUNCEMENTS",
+      },
+    );
+  });
+
+  it("clears the channel description when the update carries an explicit null", async () => {
+    const current = channelFixture();
+    const repository = createRepository({
+      findChannel: vi.fn(async () => current),
+      updateChannel: vi.fn(async () => current),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.updateChannel(productionId, current.id, {
+      description: null,
+    });
+
+    expect(repository.updateChannel).toHaveBeenCalledWith(
+      productionId,
+      current.id,
+      {
+        name: current.name,
+        description: null,
+        channelType: current.channelType,
+      },
+    );
+  });
+
+  it("requires the channel of a message route to exist", async () => {
+    const repository = createRepository({
+      findChannel: vi.fn(async () => null),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await expect(
+      service.listMessages(productionId, channelId, { page: 1, pageSize: 25 }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+    expect(repository.listMessages).not.toHaveBeenCalled();
+  });
+
+  it("returns the deleted id for a channel and a message", async () => {
+    const repository = createRepository({
+      deleteChannel: vi.fn(async () => channelId),
+      deleteMessage: vi.fn(async () => messageId),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await expect(
+      service.removeChannel(productionId, channelId),
+    ).resolves.toEqual({ id: channelId });
+    await expect(
+      service.removeMessage(productionId, channelId, messageId),
+    ).resolves.toEqual({ id: messageId });
+  });
+
+  it("forwards a reply to the thread of its parent", async () => {
+    const repository = createRepository({
+      replyToMessage: vi.fn(async () => messageFixture()),
+    });
+    const service = new ProductionManagementService(
+      {} as SupabaseClient<Database>,
+      "user-id",
+      repository,
+    );
+
+    await service.replyToMessage(productionId, channelId, messageId, {
+      body: "Location 4.",
+    });
+
+    expect(repository.replyToMessage).toHaveBeenCalledWith(
+      productionId,
+      channelId,
+      messageId,
+      "Location 4.",
+    );
   });
 });

@@ -13,6 +13,7 @@ export type ProductionResource =
   | "budget"
   | "expenses"
   | "moodboards"
+  | "channels"
   | "call-sheets";
 
 interface ResourceItem {
@@ -76,6 +77,12 @@ const resourceItems: ResourceItem[] = [
     label: "Moodboards",
     description: "References, notes, and colours",
     capabilities: ["moodboards.read"],
+  },
+  {
+    key: "channels",
+    label: "Channels",
+    description: "Production conversation and threads",
+    capabilities: ["channels.read"],
   },
   {
     key: "call-sheets",

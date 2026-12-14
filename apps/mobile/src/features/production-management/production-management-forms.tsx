@@ -6,6 +6,8 @@ import type {
   CastingActorCreateRequest,
   CastingActorUpdateRequest,
   CastingStatus,
+  ChannelCreateRequest,
+  ChannelType,
   CrewAvailability,
   CrewDepartment,
   CrewMemberCreateRequest,
@@ -18,6 +20,7 @@ import type {
   ExpenseClaimCreateRequest,
   ExpenseClaimUpdateRequest,
   ExpensePaymentMode,
+  MessageCreateRequest,
   MoodboardCardCreateRequest,
   MoodboardCardType,
   MoodboardCardUpdateRequest,
@@ -454,6 +457,31 @@ export function moodboardCardUpdatePayload(
     content: content.length > 0 ? content : null,
     colourValue: colourValue.length > 0 ? colourValue : null,
   };
+}
+
+export function channelCreatePayload(
+  values: Record<string, string>,
+): ChannelCreateRequest {
+  const name = (values.name ?? "").trim();
+  if (name.length < 2) {
+    throw new Error("Channel name must be at least 2 characters.");
+  }
+  const description = (values.description ?? "").trim();
+  return {
+    name,
+    description: description.length > 0 ? description : null,
+    channelType: (values.channelType ?? "GENERAL") as ChannelType,
+  };
+}
+
+export function messageCreatePayload(
+  values: Record<string, string>,
+): MessageCreateRequest {
+  const body = (values.body ?? "").trim();
+  if (body.length === 0) {
+    throw new Error("The message must not be empty.");
+  }
+  return { body };
 }
 
 const styles = StyleSheet.create({

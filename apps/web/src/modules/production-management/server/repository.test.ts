@@ -527,4 +527,199 @@ describe("ProductionManagementRepository", () => {
       "production/board/card-b/reference.png",
     ]);
   });
+
+  it("maps a channel row and its message count to the channel DTO", async () => {
+    const channel = {
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      production_id: "22222222-2222-4222-8222-222222222222",
+      name: "Production talk",
+      description: "Day-to-day coordination.",
+      channel_type: "GENERAL",
+      created_by: "88888888-8888-4888-8888-888888888888",
+      created_at: "2026-12-14T00:00:00.000Z",
+      updated_at: "2026-12-14T00:00:00.000Z",
+    } as unknown as Database["public"]["Tables"]["channels"]["Row"];
+
+    const channelBuilder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn(async () => ({ data: channel, error: null })),
+    };
+    channelBuilder.select.mockReturnValue(channelBuilder);
+    channelBuilder.eq.mockReturnValue(channelBuilder);
+
+    const countBuilder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      in: vi.fn(async () => ({
+        data: [{ channel_id: channel.id }, { channel_id: channel.id }],
+        error: null,
+      })),
+    };
+    countBuilder.select.mockReturnValue(countBuilder);
+    countBuilder.eq.mockReturnValue(countBuilder);
+
+    const from = vi.fn((table: string) =>
+      table === "channels" ? channelBuilder : countBuilder,
+    );
+
+    const repository = new ProductionManagementRepository({
+      from,
+    } as unknown as SupabaseClient<Database>);
+
+    const result = await repository.findChannel(
+      channel.production_id,
+      channel.id,
+    );
+
+    expect(result).toEqual({
+      id: channel.id,
+      productionId: channel.production_id,
+      name: "Production talk",
+      description: "Day-to-day coordination.",
+      channelType: "GENERAL",
+      messageCount: 2,
+      createdBy: channel.created_by,
+      createdAt: channel.created_at,
+      updatedAt: channel.updated_at,
+    });
+  });
+
+  it("creates a channel through the create_channel RPC", async () => {
+    const channel = {
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      production_id: "22222222-2222-4222-8222-222222222222",
+      name: "Announcements",
+      description: null,
+      channel_type: "ANNOUNCEMENTS",
+      created_by: "88888888-8888-4888-8888-888888888888",
+      created_at: "2026-12-14T00:00:00.000Z",
+      updated_at: "2026-12-14T00:00:00.000Z",
+    } as unknown as Database["public"]["Tables"]["channels"]["Row"];
+
+    const rpc = vi.fn(
+      async (
+        ...arguments_: [string, Record<string, unknown>]
+      ): Promise<{
+        data: Database["public"]["Tables"]["channels"]["Row"];
+        error: null;
+      }> => {
+        void arguments_;
+        return { data: channel, error: null };
+      },
+    );
+
+    const channelBuilder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn(async () => ({ data: channel, error: null })),
+    };
+    channelBuilder.select.mockReturnValue(channelBuilder);
+    channelBuilder.eq.mockReturnValue(channelBuilder);
+
+    const countBuilder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      in: vi.fn(async () => ({ data: [], error: null })),
+    };
+    countBuilder.select.mockReturnValue(countBuilder);
+    countBuilder.eq.mockReturnValue(countBuilder);
+
+    const from = vi.fn((table: string) =>
+      table === "channels" ? channelBuilder : countBuilder,
+    );
+
+    const repository = new ProductionManagementRepository({
+      rpc,
+      from,
+    } as unknown as SupabaseClient<Database>);
+
+    const created = await repository.createChannel(channel.production_id, {
+      name: "Announcements",
+      description: null,
+      channelType: "ANNOUNCEMENTS",
+    });
+
+    expect(rpc).toHaveBeenCalledWith("create_channel", {
+      target_production_id: channel.production_id,
+      new_name: "Announcements",
+      new_description: null,
+      new_channel_type: "ANNOUNCEMENTS",
+    });
+    expect(created?.channelType).toBe("ANNOUNCEMENTS");
+    expect(created?.messageCount).toBe(0);
+  });
+
+  it("reads only the root messages of a channel", async () => {
+    const builder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      is: vi.fn(),
+      order: vi.fn(),
+      range: vi.fn(async () => ({ data: [], error: null, count: 0 })),
+    };
+    builder.select.mockReturnValue(builder);
+    builder.eq.mockReturnValue(builder);
+    builder.is.mockReturnValue(builder);
+    builder.order.mockReturnValue(builder);
+    const from = vi.fn(() => builder);
+
+    const repository = new ProductionManagementRepository({
+      from,
+    } as unknown as SupabaseClient<Database>);
+
+    await repository.listMessages(
+      "22222222-2222-4222-8222-222222222222",
+      "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      { page: 1, pageSize: 25 },
+    );
+
+    expect(builder.is).toHaveBeenCalledWith("parent_message_id", null);
+  });
+
+  it("replies to a message through the reply_to_message RPC", async () => {
+    const message = {
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      channel_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      production_id: "22222222-2222-4222-8222-222222222222",
+      author_id: "88888888-8888-4888-8888-888888888888",
+      body: "Location 4.",
+      parent_message_id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      reply_count: 0,
+      created_at: "2026-12-14T00:00:00.000Z",
+      updated_at: "2026-12-14T00:00:00.000Z",
+      edited_at: null,
+    } as unknown as Database["public"]["Tables"]["messages"]["Row"];
+
+    const rpc = vi.fn(
+      async (
+        ...arguments_: [string, Record<string, unknown>]
+      ): Promise<{
+        data: Database["public"]["Tables"]["messages"]["Row"];
+        error: null;
+      }> => {
+        void arguments_;
+        return { data: message, error: null };
+      },
+    );
+    const repository = new ProductionManagementRepository({
+      rpc,
+    } as unknown as SupabaseClient<Database>);
+
+    const reply = await repository.replyToMessage(
+      message.production_id,
+      message.channel_id,
+      "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      "Location 4.",
+    );
+
+    expect(rpc).toHaveBeenCalledWith("reply_to_message", {
+      target_production_id: message.production_id,
+      target_channel_id: message.channel_id,
+      target_message_id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      new_body: "Location 4.",
+    });
+    expect(reply?.parentMessageId).toBe("ffffffff-ffff-4fff-8fff-ffffffffffff");
+    expect(reply?.replyCount).toBe(0);
+  });
 });

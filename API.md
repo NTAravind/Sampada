@@ -1,6 +1,6 @@
 # API
 
-The Phase 1 through Phase 5B API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
+The Phase 1 through Phase 6A API is implemented by Next.js Route Handlers under `apps/web/src/app/api/v1`. Its source contract is `docs/openapi.yaml`.
 
 Base path:
 
@@ -400,6 +400,47 @@ The image route accepts `multipart/form-data` with a single `file` field. The fi
 
 An image can only be attached to an `IMAGE` card. Replacing an image deletes the previous object from the bucket, and deleting a card or a board deletes the image objects of its cards.
 
+## Phase 6A endpoints
+
+### Channels
+
+All Phase 6A routes are nested under a production ID. `productionId`, `channelId`, and `messageId` are UUIDs.
+
+| Method   | Path                                                                         | Required authority | Purpose                           |
+| -------- | ---------------------------------------------------------------------------- | ------------------ | --------------------------------- |
+| `GET`    | `/productions/:productionId/channels`                                        | `channels.read`    | List the channels of a production |
+| `POST`   | `/productions/:productionId/channels`                                        | `channels.manage`  | Create a channel                  |
+| `GET`    | `/productions/:productionId/channels/:channelId`                             | `channels.read`    | Read one channel                  |
+| `PATCH`  | `/productions/:productionId/channels/:channelId`                             | `channels.manage`  | Update one channel                |
+| `DELETE` | `/productions/:productionId/channels/:channelId`                             | `channels.manage`  | Delete one channel                |
+| `GET`    | `/productions/:productionId/channels/:channelId/messages`                    | `channels.read`    | List the messages of a channel    |
+| `POST`   | `/productions/:productionId/channels/:channelId/messages`                    | `channels.read`    | Post a message                    |
+| `GET`    | `/productions/:productionId/channels/:channelId/messages/:messageId`         | `channels.read`    | Read one message                  |
+| `PATCH`  | `/productions/:productionId/channels/:channelId/messages/:messageId`         | author only        | Edit one message                  |
+| `DELETE` | `/productions/:productionId/channels/:channelId/messages/:messageId`         | author only        | Delete one message                |
+| `GET`    | `/productions/:productionId/channels/:channelId/messages/:messageId/replies` | `channels.read`    | List the replies of a thread      |
+| `POST`   | `/productions/:productionId/channels/:channelId/messages/:messageId/replies` | `channels.read`    | Reply in a thread                 |
+
+A channel requires a `name` of 2-80 characters and accepts an optional `description` of up to 500 characters. The `channelType` is `GENERAL` (default) or `ANNOUNCEMENTS`. A channel update is a complete-replacement payload: omitted fields keep their stored value and an explicit `null` clears the description.
+
+The channel name is unique inside the production, compared without case and without surrounding whitespace. A duplicate name is rejected with `409 CONFLICT` and the message "A channel with that name already exists in this production."
+
+### Messages and threads
+
+A message requires a `body` of 1-10000 characters. The API never accepts an author: a new message is authored by the authenticated user, and an edit or a delete is authorized against the author stored in the row. A member who is not the author receives `403 FORBIDDEN` for the edit and the delete.
+
+A thread has exactly two levels. A reply must reference a **root** message of the same channel; replying to a reply is rejected with `404 NOT_FOUND`. Deleting a root message removes its replies, and deleting a channel removes its messages.
+
+The `replyCount` of a root message is maintained by the database, so the count always matches the stored replies.
+
+#### Announcements channels
+
+Posting in an `ANNOUNCEMENTS` channel additionally requires `channels.manage`, so an announcements channel stays write-once for the members. A member who posts there receives `403 FORBIDDEN` with the message "Only a producer can post in an announcements channel."
+
+#### Listing
+
+The channel list accepts the standard pagination parameters plus an optional `search` (up to 120 characters) and a `sort` of `name`, `createdAt`, or `updatedAt`. The message list accepts the standard pagination parameters plus a `sort` of `createdAt` or `updatedAt`. Both default to the newest first.
+
 ## Assigned-scope behavior
 
 Task/category and call-sheet read routes accept either the broad capability or the assigned-scope capability:
@@ -566,12 +607,19 @@ Sensitive operations use a process-local limiter keyed by authenticated user and
 | Delete moodboard card    | 240 per user per minute |
 | Move moodboard card      | 600 per user per minute |
 | Upload moodboard image   | 30 per user per minute  |
+| Create channel           | 30 per user per minute  |
+| Update channel           | 60 per user per minute  |
+| Delete channel           | 30 per user per minute  |
+| Create message           | 120 per user per minute |
+| Reply in a thread        | 120 per user per minute |
+| Update message           | 120 per user per minute |
+| Delete message           | 60 per user per minute  |
 
 A limited request returns `429 RATE_LIMITED` with `retryAfterSeconds` in `details`. The limiter is intentionally process-local; a multi-instance deployment requires a shared store.
 
 ## Isolation behavior
 
-A caller who is not a member of a production receives `404 NOT_FOUND` for that production or its resources. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`. Cross-production task/category/scene/crew/cast/shot/take/cut-list/moodboard references are rejected by the database transaction and surface as a safe conflict error.
+A caller who is not a member of a production receives `404 NOT_FOUND` for that production or its resources. This prevents both data disclosure and a membership oracle. Capability failures for an accessible production return `403 FORBIDDEN`. Cross-production task/category/scene/crew/cast/shot/take/cut-list/moodboard references are rejected by the database transaction and surface as a safe conflict error. A message that belongs to another channel or another production is not found, and a reply to a message of another production is rejected.
 
 ## Shared client
 
@@ -591,7 +639,7 @@ The client:
 - applies a configurable timeout (default 15 seconds);
 - unwraps successful envelopes;
 - throws `SampadaApiError` with code, status, message, and optional details;
-- exposes Phase 1 methods plus `crew`, `taskCategories`, `tasks`, `casting`, `scenes`, `callSheets`, `shots`, `takes`, `editEntries`, `budget`, `departments`, `expenses`, and `moodboards` resource groups. The `editEntries` group also exposes `summaryCsv` and `summaryEdl`, which return the raw summary text instead of the JSON envelope. The `moodboards` group also exposes `uploadCardImage`, which posts `multipart/form-data`.
+- exposes Phase 1 methods plus `crew`, `taskCategories`, `tasks`, `casting`, `scenes`, `callSheets`, `shots`, `takes`, `editEntries`, `budget`, `departments`, `expenses`, `moodboards`, and `channels` resource groups. The `editEntries` group also exposes `summaryCsv` and `summaryEdl`, which return the raw summary text instead of the JSON envelope. The `moodboards` group also exposes `uploadCardImage`, which posts `multipart/form-data`. The `channels` group also exposes the message and reply methods: `listMessages`, `createMessage`, `getMessage`, `updateMessage`, `removeMessage`, `listReplies`, and `reply`.
 
 Web and mobile both invoke these resource groups from their production-management screens.
 

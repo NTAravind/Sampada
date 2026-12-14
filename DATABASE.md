@@ -408,6 +408,44 @@ A `TEXT` card always carries text, and a `COLOUR_SWATCH` card always carries a c
 
 Both tables use `private.set_moodboard_updated_at()`, which stamps `clock_timestamp()` rather than `now()`, because a moodboard card is updated by short, frequent drag requests and the timestamp must reflect the moment of the update rather than the moment the transaction began.
 
+## Phase 6A tables
+
+### `channels`
+
+| Column                     | Notes                                      |
+| -------------------------- | ------------------------------------------ |
+| `id`                       | UUID primary key                           |
+| `production_id`            | References `productions`, cascade delete   |
+| `name`                     | 2-80 characters after trimming             |
+| `description`              | Nullable, maximum 500 characters           |
+| `channel_type`             | `channel_type`, default `GENERAL`          |
+| `created_by`               | References `auth.users`, delete restricted |
+| `created_at`, `updated_at` | Timestamps                                 |
+
+A channel name is unique inside its production, compared without case and without surrounding whitespace: `create unique index channels_production_name_key on public.channels (production_id, lower(btrim(name)))`. `(id, production_id)` is unique so the messages can reference their channel with a composite foreign key.
+
+### `messages`
+
+| Column                     | Notes                                              |
+| -------------------------- | -------------------------------------------------- |
+| `id`                       | UUID primary key                                   |
+| `channel_id`               | Composite reference to `channels`, cascade delete  |
+| `production_id`            | References `productions`, cascade delete           |
+| `author_id`                | References `auth.users`, delete restricted         |
+| `body`                     | 1-10000 characters after trimming                  |
+| `parent_message_id`        | Nullable, the root message of the thread           |
+| `reply_count`              | Integer, default `0`, the maintained reply counter |
+| `created_at`, `updated_at` | Timestamps                                         |
+| `edited_at`                | Nullable, set when the message is edited           |
+
+A message references its channel with the composite foreign key `(channel_id, production_id)`, so a message can never point at a channel of another production. A reply references its parent with the composite foreign key `(parent_message_id, channel_id)`, so a reply always belongs to the same channel as its parent, and deleting a root message cascades to its replies.
+
+The thread is exactly two levels deep: the database rejects a reply whose parent is itself a reply, because the composite reference only resolves against a root message.
+
+The `reply_count` column is maintained by the `private.maintain_message_reply_count()` trigger, not by the application: inserting a reply increments the counter of its root, and deleting a reply decrements it. The counter therefore cannot drift from the stored replies.
+
+Both tables use `private.set_communication_updated_at()`, which stamps `clock_timestamp()` rather than `now()`, because a message is edited by a short request and the timestamp must reflect the moment of the update.
+
 ## Enums
 
 ### Phase 1
@@ -465,6 +503,10 @@ Both tables use `private.set_moodboard_updated_at()`, which stamps `clock_timest
 
 `moodboard_card_type`: `IMAGE`, `TEXT`, `COLOUR_SWATCH`
 
+### Phase 6A
+
+`channel_type`: `GENERAL`, `ANNOUNCEMENTS`
+
 ## Relationships and retention
 
 ```text
@@ -483,6 +525,8 @@ shots 1---* edit_entries *---1 takes
 productions 1---* production_budgets
 productions 1---* departments 1---* expense_claims
 productions 1---* moodboards 1---* moodboard_cards
+productions 1---* channels 1---* messages
+messages 1---* messages (a thread: root message and its replies)
 productions 1---* call_sheets
 call_sheets 1---* call_sheet_scenes *---1 scenes
 call_sheets 1---* call_sheet_crew *---1 crew_members
@@ -494,13 +538,13 @@ productions 1---* production_events (null on production deletion)
 - Auth/profile deletion cascades only for the profile.
 - Membership, invitation, domain creator, and selected participant references restrict destructive user deletion.
 - Production deletion cascades memberships, invitations, and Phase 2 operational rows.
-- A trigger removes operational rows in dependency order before a production is deleted: edit entries, then takes, then shots, then expense claims, then departments, then the production budget, then moodboard cards, then moodboards, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`) and satisfies the `expense_claims.department_id` restriction, which requires the claims to be removed before their departments.
+- A trigger removes operational rows in dependency order before a production is deleted: edit entries, then takes, then shots, then expense claims, then departments, then the production budget, then moodboard cards, then moodboards, then messages, then channels, then call-sheet children/sheets, tasks, casting, crew, scenes, and task categories. This preserves `RESTRICT` semantics for normal entity deletion (`shots.scene_id` is `ON DELETE RESTRICT`) and satisfies the `expense_claims.department_id` restriction, which requires the claims to be removed before their departments. The messages are removed before their channels so the cleanup order stays readable and does not depend on the cascade timing.
 - Audit and event history is retained.
 - Storage objects are not garbage-collected by the production-delete trigger. A deleted production leaves its casting photos, expense receipts, and moodboard images in their private buckets, unreachable because the storage policies resolve the production from the object path and the production no longer exists. Deleting a claim directly removes its receipt object, and deleting a card or a board removes the image objects of its cards.
 
 ## RLS
 
-RLS is enabled on every public application table, including all 11 Phase 2 tables, both Phase 3 tables, the Phase 4 cut list table, the three Phase 5 tables, and the two Phase 5B tables.
+RLS is enabled on every public application table, including all 11 Phase 2 tables, both Phase 3 tables, the Phase 4 cut list table, the three Phase 5 tables, the two Phase 5B tables, and the two Phase 6A tables.
 
 ### Phase 1
 
@@ -535,7 +579,11 @@ RLS is enabled on every public application table, including all 11 Phase 2 table
 
 - **Moodboards and moodboard cards:** readable with `moodboards.read`; every mutation goes through the Phase 5B RPCs.
 
-All authenticated clients receive `SELECT` only on Phase 2, Phase 3, Phase 4, Phase 5, and Phase 5B tables. Direct insert/update/delete privileges are revoked.
+### Phase 6A
+
+- **Channels and messages:** readable with `channels.read`; every mutation goes through the Phase 6A RPCs. The select policies read the `channels.read` capability, so a direct Data API query and a Realtime subscription are filtered by the same membership rules as the API routes.
+
+All authenticated clients receive `SELECT` only on Phase 2, Phase 3, Phase 4, Phase 5, Phase 5B, and Phase 6A tables. Direct insert/update/delete privileges are revoked.
 
 ## Privileges and transactional RPCs
 
@@ -571,6 +619,13 @@ Phase 5B public wrappers:
 
 - moodboards: `create_moodboard`, `update_moodboard`, `delete_moodboard`;
 - moodboard cards: `create_moodboard_card`, `update_moodboard_card`, `move_moodboard_card`, `attach_moodboard_card_image`, `delete_moodboard_card`.
+
+Phase 6A public wrappers:
+
+- channels: `create_channel`, `update_channel`, `delete_channel`;
+- messages: `create_message`, `reply_to_message`, `update_message`, `delete_message`.
+
+The Phase 6A implementations re-resolve the actor from `auth.uid()` and the role from the target production. `private.assert_can_post_in_channel` is the single place where the posting rule is applied: it requires `channels.read` and, for an `ANNOUNCEMENTS` channel, `channels.manage` as well. The message update and delete implementations resolve the author from the stored row and refuse a caller who is not the author, so the API never trusts a caller-supplied author. The channel and message delete RPCs return the deleted identifier as `uuid`.
 
 The Phase 5 delete RPCs return the deleted identifier as `uuid`. The expense-claim transition RPCs raise `object_not_in_prerequisite_state` (`55000`) when the claim is not in a status that allows the transition, so the API maps an invalid transition to `409 CONFLICT` rather than to a validation error. The same SQLSTATE is used for editing or deleting a claim that is no longer `PENDING`.
 
@@ -616,6 +671,13 @@ Phase 5B mutations write both rows through the same private audit writer:
 
 - `moodboard.created`, `moodboard.updated`, `moodboard.deleted`;
 - `moodboard_card.created`, `moodboard_card.updated`, `moodboard_card.image_updated`, `moodboard_card.deleted`.
+
+Phase 6A mutations write both rows through the same private audit writer:
+
+- `channel.created`, `channel.updated`, `channel.deleted`;
+- `message.created`, `message.updated`, `message.deleted`.
+
+A thread reply is recorded as a `message.created` action whose payload carries the parent message ID.
 
 ## Storage
 
@@ -673,6 +735,16 @@ The Phase 5B capability assignment:
 | `DIRECTOR`       | yes               | yes                 |
 | every other role | no                | no                  |
 
+The Phase 6A capability assignment:
+
+| Role             | `channels.read` | `channels.manage` |
+| ---------------- | --------------- | ----------------- |
+| `OWNER`          | yes             | yes               |
+| `PRODUCER`       | yes             | yes               |
+| every other role | yes             | no                |
+
+`channels.read` is held by every production role, so any member can read a channel and post in a `GENERAL` channel. `channels.manage` is held only by an owner and a producer, so only they can create, update, or delete a channel and post in an `ANNOUNCEMENTS` channel. The capabilities already existed in the Phase 1 matrix, so Phase 6A did not change it.
+
 ## Migrations
 
 ```bash
@@ -709,6 +781,10 @@ Migration files:
 23. `20261214100500_phase5_moodboard_rpcs.sql`
 24. `20261214101000_phase5_moodboard_grants.sql`
 25. `20261214101500_phase5b_hosted_catchup.sql`
+26. `20261214110000_phase6_communication_workflow.sql`
+27. `20261214110500_phase6_communication_rpcs.sql`
+28. `20261214111000_phase6_communication_grants.sql`
+29. `20261214111500_phase6a_hosted_catchup.sql`
 
 The third migration supersedes earlier public function implementations with the final private/public transactional split. The fourth consolidates equivalent audit/event read policies without changing access semantics. The fifth adds Phase 2 tables, enums, indexes, constraints, capability/scope helpers, RPCs, RLS, audit/event writes, and the private casting-photo bucket.
 
@@ -729,6 +805,10 @@ The twenty-first migration is an idempotent catch-up for the hosted project. It 
 Migrations 22-24 add the Phase 5B moodboard canvas: the `moodboards` and `moodboard_cards` tables with the `moodboard_card_type` enum, indexes, constraints, the `clock_timestamp()` updated-at trigger, and the extended production cleanup; the board, card, move, and image-attachment RPCs with the grid-snap helper; and the grants, RLS policies, the private `moodboard-images` bucket with its storage policies, and Realtime publication membership.
 
 The twenty-fifth migration is an idempotent catch-up for the hosted project. It replays the complete Phase 5B schema, RPCs, grants, and storage policies in one file, using the same statement shapes as the Phase 5A catch-up. All twenty-two function bodies it replays are byte-identical to the corresponding definitions in migrations 22-24; `scripts/build-phase5b-hosted-catchup.py` generates the file and fails the build when a body drifts. It has been applied to the hosted project over the Postgres connection after a `pg_dump` schema-and-data backup.
+
+Migrations 26-28 add the Phase 6A communication workflow: the `channels` and `messages` tables with the `channel_type` enum, the unique channel-name index, the composite foreign keys, the reply-count trigger, the `clock_timestamp()` updated-at trigger, and the extended production cleanup; the channel, message, and reply RPCs with the shared `private.assert_can_post_in_channel` helper; and the grants, RLS policies, and Realtime publication membership.
+
+The twenty-ninth migration is an idempotent catch-up for the hosted project. It replays the complete Phase 6A schema, RPCs, grants, and Realtime membership in one file, using the same statement shapes as the Phase 5B catch-up. All eighteen function bodies it replays are byte-identical to the corresponding definitions in migrations 26-27; `scripts/build-phase6a-hosted-catchup.py` generates the file and fails the build when a body drifts. It has been applied to the hosted project over the Postgres connection after a `pg_dump` schema-and-data backup.
 
 Migrations are append-only after they have been applied to a shared environment.
 
@@ -773,7 +853,7 @@ pnpm db:test
 - production cleanup deletes edit entries before takes and shots;
 - `edit_entries` is a member of the `supabase_realtime` publication.
 
-The local `pnpm db:test` run covers all six files with 303 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3, Phase 4, Phase 5, and Phase 5B files run with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
+The local `pnpm db:test` run covers all seven files with 356 pgTAP assertions. Counts are scoped to the production and entity created by each test file (the Phase 3, Phase 4, Phase 5, Phase 5B, and Phase 6A files run with `set local role postgres`, which bypasses RLS), so results do not depend on other rows in the local database.
 
 `supabase/tests/phase5_finance_workflow.test.sql` uses pgTAP and verifies:
 
@@ -801,10 +881,23 @@ The local `pnpm db:test` run covers all six files with 303 pgTAP assertions. Cou
 - production cleanup deletes moodboard cards before their boards;
 - the two Phase 5B tables are members of the `supabase_realtime` publication.
 
+`supabase/tests/phase6_communication_workflow.test.sql` uses pgTAP and verifies:
+
+- the `channels` and `messages` schemas, the `channel_type` enum, the unique channel-name index, the composite foreign keys, and the check constraints;
+- public wrappers are `security invoker`, private implementations are `security definer`, and both use a fixed empty `search_path`;
+- direct authenticated writes are denied while `SELECT` is granted;
+- capability gates for `channels.read` and `channels.manage` across owner/producer/crew roles;
+- channel CRUD, the duplicate-channel conflict, and complete-replacement updates;
+- message posting, the thread reply path, the reply-count trigger, and the two-level thread rule;
+- the announcements rule: a member without `channels.manage` cannot post in an `ANNOUNCEMENTS` channel;
+- the author-only rule for message edits and deletes;
+- production cleanup deletes messages before channels;
+- the two Phase 6A tables are members of the `supabase_realtime` publication.
+
 ## Current limitations
 
-- The local database is fully migrated and tested. The hosted project received `20261213093000_phase3_hosted_catchup.sql` and `20261213100000_phase3_private_grants.sql` over the Postgres connection after a `pg_dump` schema-and-data backup, and its Phase 3 contract was verified in place (RPC signatures, security attributes, execute grants, approval idempotency, cleanup consolidation, and a rolled-back CRUD/authorization round trip). The hosted path was then exercised over HTTP — hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes — and every verification record was deleted afterwards, so hosted operational row counts are unchanged. The append-only audit trail keeps the verification rows by design, with `production_id` set to `NULL` for the deleted verification productions. Phase 4 was applied the same way: `20261213120000_phase4_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` backup, the Phase 4 contract was verified in place (enum, table, RLS policy, Realtime membership, RPC wrappers, execute grants, capability matrix, and cleanup order), and the hosted HTTP path was exercised for cut list creation, duplicate rejection, listing, filtering, update, CSV/EDL summaries, and deletion before the verification records were removed. The hosted database is not managed by the Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL and recorded here.
-- `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, and `moodboard_cards` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet.
+- The local database is fully migrated and tested. The hosted project received `20261213093000_phase3_hosted_catchup.sql` and `20261213100000_phase3_private_grants.sql` over the Postgres connection after a `pg_dump` schema-and-data backup, and its Phase 3 contract was verified in place (RPC signatures, security attributes, execute grants, approval idempotency, cleanup consolidation, and a rolled-back CRUD/authorization round trip). The hosted path was then exercised over HTTP — hosted Auth sign-in, a hosted PostgREST RPC call, and the `/api/v1` production, scene, shot, take, and approval routes — and every verification record was deleted afterwards, so hosted operational row counts are unchanged. The append-only audit trail keeps the verification rows by design, with `production_id` set to `NULL` for the deleted verification productions. Phase 4 was applied the same way: `20261213120000_phase4_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` backup, the Phase 4 contract was verified in place (enum, table, RLS policy, Realtime membership, RPC wrappers, execute grants, capability matrix, and cleanup order), and the hosted HTTP path was exercised for cut list creation, duplicate rejection, listing, filtering, update, CSV/EDL summaries, and deletion before the verification records were removed. The hosted database is not managed by the Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL and recorded here. Phase 6A was applied the same way: `20261214111500_phase6a_hosted_catchup.sql` was run over the Postgres connection after a `pg_dump` backup, the Phase 6A contract was verified in place (the enum, the two tables, the RLS policies, the Realtime membership, the RPC wrappers, the execute grants, the capability matrix, the reply-count trigger, and the cleanup order), and the hosted HTTP path was exercised for channel creation, duplicate rejection, listing, a message, a thread reply, the maintained reply count, a message edit, the thread-depth rejection, a post in an announcements channel, the audit trail, and the cleanup before the verification records were removed.
+- `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, and `moodboard_cards` are members of the `supabase_realtime` publication, but no client subscribes to those changes yet. The Phase 6A `channels` and `messages` tables are published and **are** subscribed by the web client, scoped to the active production.
 - Clip filenames are recorded metadata only; no media files are uploaded or stored.
 - Casting photos, expense receipts, and moodboard images use local Supabase Storage only; R2 and Google Drive remain deferred.
 - The database role/capability matrix and TypeScript map must be updated together.

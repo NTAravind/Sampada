@@ -3,9 +3,13 @@ import {
   callSheetCreateSchema,
   callSheetUpdateSchema,
   castingActorCreateSchema,
+  channelCreateSchema,
+  channelUpdateSchema,
   crewMemberCreateSchema,
   crewMemberUpdateSchema,
   invitationCreateSchema,
+  messageCreateSchema,
+  messageUpdateSchema,
   moodboardCardCreateSchema,
   moodboardCardMoveSchema,
   moodboardCardUpdateSchema,
@@ -394,5 +398,59 @@ describe("Phase 5B validators", () => {
         expectedVersion: 0,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("Phase 6A validators", () => {
+  it("trims a channel name and accepts a valid create payload", () => {
+    const result = channelCreateSchema.parse({
+      name: "  Production talk  ",
+      description: "  Day-to-day coordination.  ",
+      channelType: "GENERAL",
+    });
+
+    expect(result.name).toBe("Production talk");
+    expect(result.description).toBe("Day-to-day coordination.");
+    expect(result.channelType).toBe("GENERAL");
+  });
+
+  it("rejects a channel name that is too short", () => {
+    expect(channelCreateSchema.safeParse({ name: "C" }).success).toBe(false);
+  });
+
+  it("rejects an unknown channel type", () => {
+    expect(
+      channelCreateSchema.safeParse({
+        name: "Production talk",
+        channelType: "PRIVATE",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires at least one channel update field", () => {
+    expect(channelUpdateSchema.safeParse({}).success).toBe(false);
+    expect(
+      channelUpdateSchema.safeParse({ channelType: "ANNOUNCEMENTS" }).success,
+    ).toBe(true);
+  });
+
+  it("rejects an empty message body", () => {
+    expect(messageCreateSchema.safeParse({ body: "   " }).success).toBe(false);
+    expect(
+      messageCreateSchema.safeParse({ body: "Call sheet is out." }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a message body that is too long", () => {
+    expect(
+      messageCreateSchema.safeParse({ body: "a".repeat(10_001) }).success,
+    ).toBe(false);
+  });
+
+  it("requires a body on a message update", () => {
+    expect(messageUpdateSchema.safeParse({}).success).toBe(false);
+    expect(messageUpdateSchema.safeParse({ body: "Updated" }).success).toBe(
+      true,
+    );
   });
 });

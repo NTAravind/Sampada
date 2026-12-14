@@ -4,7 +4,19 @@ Last updated: 2026-12-14
 
 ## Current phase
 
-**Phase 5 — Finance and creative. Phase 5A (finance and budgets) and Phase 5B (moodboard canvas) are implemented and verified; Phase 6 (channels, messages, and notifications) is the next implementation task.**
+**Phase 6 — Communication. Phase 6A (channels, messages, and threads) is implemented and verified; Phase 6B (notifications, preferences, unit alerts, and Expo push tokens) is the next implementation task.**
+
+The implemented Phase 6A scope is:
+
+- `channels` scoped by `production_id`, with a name, a description, and a `GENERAL`/`ANNOUNCEMENTS` channel type;
+- a unique channel name per production, compared without case and without surrounding whitespace;
+- `messages` scoped by `production_id`, with a body, an author, and an optional parent message;
+- threads of exactly two levels: a root message and its replies. The composite foreign key `(parent_message_id, channel_id)` enforces that a reply always belongs to the same channel as its parent, and a reply can never carry replies of its own;
+- a database-maintained `reply_count` on every root message, so the thread badge never drifts from the replies it counts;
+- capability-gated RPCs, `/api/v1` routes, shared typed-client methods, OpenAPI schemas, a web channel screen with a live Realtime subscription, and a mobile channel resource;
+- the announcements rule (posting in an `ANNOUNCEMENTS` channel additionally requires `channels.manage`) and the author-only rule (only the author of a message can edit or delete it), both enforced in the database.
+
+Phase 6A does **not** add notifications, preferences, unit alerts, or Expo push tokens: those are Phase 6B. The Realtime subscription covers the channels and the messages of the active production only; every other published table is still read on demand.
 
 The implemented Phase 5A scope is:
 
@@ -31,7 +43,7 @@ The implemented Phase 5B scope is:
 
 Phase 5B does **not** add realtime collaboration or live cursors: the board is refreshed on demand, and the version column only protects against silent overwrites.
 
-Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B remain fully implemented as described below.
+Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A remain fully implemented as described below.
 
 ## Implemented modules
 
@@ -267,12 +279,86 @@ Phase 1, Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B remain fully implemen
 - Exercised the hosted HTTP path end to end: hosted Auth sign-in, board creation, the board list, a text card, a colour-swatch card, the board detail, a grid-snapped move, the stale-version conflict, a card edit, a private image upload with a signed URL, the audit trail, and the cleanup.
 - Removed every verification record afterwards, including the orphaned image object and the temporary Auth users. Hosted operational counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `moodboards=0`, `moodboard_cards=0`, `moodboard image objects=0`).
 
+### Phase 6A — Database and authorization
+
+- Added the `channels` table with a name, a nullable description, a `channel_type`, a creator, and a `(id, production_id)` unique key for the composite foreign key.
+- Added the `messages` table with a composite `(channel_id, production_id)` reference to `channels` (`ON DELETE CASCADE`), the author, the body, the optional parent message, the maintained `reply_count`, and the `edited_at` timestamp.
+- Added the `channel_type` enum (`GENERAL`, `ANNOUNCEMENTS`).
+- The channel name is unique inside its production, compared without case and without surrounding whitespace: `create unique index channels_production_name_key on public.channels (production_id, lower(btrim(name)))`.
+- The thread is exactly two levels deep. The composite foreign key `(parent_message_id, channel_id)` references `messages (id, channel_id)`, so a reply always belongs to the same channel as its parent, and deleting a root message cascades to its replies.
+- The reply count is maintained by the `private.maintain_message_reply_count()` trigger, not by the application: inserting a reply increments the counter of its root and deleting a reply decrements it.
+- Added `private.set_communication_updated_at()`, which stamps `clock_timestamp()` rather than `now()`, because a message is edited by a short request.
+- Extended the single production-delete cleanup path to remove messages, then channels.
+- Added public `security invoker` wrappers over private `security definer` implementations for `create_channel`, `update_channel`, `delete_channel`, `create_message`, `reply_to_message`, `update_message`, and `delete_message`, each with a fixed empty `search_path`.
+- Added the private `private.assert_can_post_in_channel` helper. Every posting path calls it, so the announcements rule is applied in exactly one place: a `GENERAL` channel accepts a post from any member that can read it, while an `ANNOUNCEMENTS` channel additionally requires `channels.manage`.
+- The message update and delete implementations resolve the author from the stored row and refuse a caller who is not the author, so the API never trusts a caller-supplied author.
+- Granted `SELECT` only on the two Phase 6A tables, with RLS policies that read the `channels.read` capability; direct writes stay revoked.
+- The Phase 6A capabilities (`channels.read`, `channels.manage`) already existed in the Phase 1 matrix, so **no capability-matrix change was needed**. `channels.read` is held by every production role; `channels.manage` is held by `OWNER` and `PRODUCER`.
+- Added the two Phase 6A tables to the `supabase_realtime` publication.
+- Added `20261214111500_phase6a_hosted_catchup.sql`, an idempotent replay of the whole Phase 6A delta for the hosted project. All eighteen function bodies it replays are byte-identical to the corresponding definitions in the Phase 6A migrations; `scripts/build-phase6a-hosted-catchup.py` generates the file and fails when a body drifts.
+
+### Phase 6A — API and shared client
+
+- Added channel list/create/get/update/delete routes under `/api/v1/productions/{productionId}/channels`.
+- Added message list/create/get/update/delete routes under `/channels/{channelId}/messages` and `/channels/{channelId}/messages/{messageId}`.
+- Added the thread reply routes under `/channels/{channelId}/messages/{messageId}/replies`.
+- Gated channel reads and posting with `channels.read`, and channel management with `channels.manage`; non-members receive `404`, capability failures `403`.
+- Added `channelCreateSchema`, `channelUpdateSchema`, `messageCreateSchema`, `messageUpdateSchema`, `channelListQuerySchema`, and `messageListQuerySchema` to `@sampada/validators`.
+- Added the `Channels` tag, five path items, and the `Channel`/`Message` schemas to `docs/openapi.yaml`; regenerated `packages/api-client/src/generated/openapi.ts`.
+- Added the `channels` resource group to `@sampada/api-client`, including the message and reply methods.
+- Added rate limits (30 create/delete, 60 update per user per minute; 120 message create/reply/update, 60 message delete) to every Phase 6A mutating route.
+
+### Phase 6A — Web and mobile clients
+
+- Added the web **Channels** screen at `/productions/{productionId}/channels`: the channel list, the channel composer, the message list, the message composer, and a thread panel for the replies of a root message.
+- The screen subscribes to the `channels` and the `messages` of the active production over Supabase Realtime, so a new post or reply appears without a manual refresh. The RLS select policies still filter every Realtime payload.
+- Registered the `channels.read` navigation item and the `channels.manage` action gating in the web production shell.
+- Added the mobile **Channels** resource: the channel list, the channel form, the message list, and the message composer.
+- Added `channel-payloads.ts` with unit tests so the web and mobile clients build the same channel and message payloads.
+
+### Phase 6A — Tests
+
+- Added 53 pgTAP assertions in `supabase/tests/phase6_communication_workflow.test.sql` covering the schema and enum, the unique channel name, the wrapper security attributes, direct-write denial, the capability gates across owner/producer/crew roles, channel and message CRUD, the duplicate-channel conflict, the announcements rule, the author-only message rule, the two-level thread rule, the maintained reply count, the cleanup order, and publication membership.
+- Added seven Phase 6A API integration tests covering isolation, channel CRUD, the duplicate-channel conflict, message posting, the thread reply and the maintained reply count, the announcements denial, the author-only denial, and deletion.
+- Added service unit tests for the channel capability gates and the partial-update merging, and repository unit tests for the channel and message RPC argument shapes.
+
+### Phase 6A — Deployment
+
+- Applied `20261214111500_phase6a_hosted_catchup.sql` to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection, in a single transaction, after a `pg_dump` schema-and-data backup.
+- Verified the hosted Phase 6A contract in place: the two tables and the `channel_type` enum, RLS enabled with two policies, seven public `security invoker` wrappers over eight private `security definer` implementations, the execute grants on both layers, the Realtime publication membership, the capability matrix, the reply-count trigger, and the extended production cleanup.
+- Exercised the hosted HTTP path end to end: hosted Auth sign-in, a hosted PostgREST call, channel creation, the duplicate-channel conflict, the channel list, a message, a thread reply, the maintained reply count, a message edit, the thread-depth rejection, a post in an announcements channel, the audit trail, and the cleanup.
+- Removed every verification record afterwards, including the temporary Auth users. Hosted operational counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `channels=0`, `messages=0`). The append-only audit trail keeps the nine communication rows by design, with `production_id` set to `NULL` for the deleted verification production.
+
 ### Documentation
 
-- Updated `README.md`, `ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `SECURITY.md`, `DEVELOPMENT.md`, and `DEVELOPMENT_PROGRESS.md` for the actual Phase 2, Phase 3, Phase 4, Phase 5A, and Phase 5B implementations.
+- Updated `README.md`, `ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `SECURITY.md`, `DEVELOPMENT.md`, and `DEVELOPMENT_PROGRESS.md` for the actual Phase 2, Phase 3, Phase 4, Phase 5A, Phase 5B, and Phase 6A implementations.
 - Added the tracked `.env.example` with placeholders only.
 
 ## Verification record
+
+The following local checks were run during the Phase 6A implementation and documentation verification pass:
+
+| Check                          | Result                                                                                                                                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm typecheck`               | Passed; 6 workspace typecheck tasks successful                                                                                                                   |
+| `pnpm lint`                    | Passed; all workspace lint tasks successful with zero warnings                                                                                                   |
+| `pnpm test`                    | Passed; 13 web unit test files, 122 tests                                                                                                                        |
+| `pnpm test:integration`        | Passed; 7 integration files, 60 tests against local Supabase Auth and the route handlers (`.env.integration.local`)                                              |
+| `pnpm db:test`                 | Passed; 7 pgTAP files, 356 assertions total                                                                                                                      |
+| `pnpm build`                   | Passed; Next.js production build (including `/productions/[productionId]/channels`) and Expo web export                                                          |
+| `pnpm format:check`            | Passed; all matched files use Prettier code style                                                                                                                |
+| `supabase db lint --local`     | Passed with one pre-existing Phase 2 warning (`private.update_casting_actor_photo` never reads `existing_actor`); no Phase 6A finding                            |
+| `supabase db advisors --local` | Passed; no local issues reported                                                                                                                                 |
+| `git diff --check`             | Passed                                                                                                                                                           |
+| Secret scan                    | Passed; no credential material in the Phase 6A diff                                                                                                              |
+| Generated artifacts            | Passed; `pnpm openapi:generate` and `pnpm db:types` reproduce the committed files byte for byte                                                                  |
+| Hosted Phase 6A migration      | Applied to `musvexzjhqhbjvanpaus` over the Postgres connection after a `pg_dump` schema-and-data backup; verified in place with a CRUD and capability round trip |
+| `pnpm test:e2e`                | Passed; 13 Playwright browser tests against the local stack and a production build of the web app                                                                |
+| Hosted HTTP smoke test         | Passed; hosted Auth sign-in → hosted PostgREST → `/api/v1` production, channel, message, reply, conflict, announcements, audit trail, and cleanup                |
+
+The Phase 6A hosted verification confirmed, against the live hosted database: the two Phase 6A tables and the `channel_type` enum, RLS enabled with two policies, seven public `security invoker` wrappers over eight private `security definer` implementations with `search_path = ''`, `EXECUTE` granted to `authenticated` on both layers, the private posting helper left ungranted (it is only called from inside the implementations), Realtime publication membership for both tables, the capability matrix (`channels.read` for every role, `channels.manage` for owners and producers), the maintained reply count, and the extended production cleanup removing messages before their channels. A rolled-back round trip then exercised the full contract inside the hosted database: channel creation, the duplicate-channel conflict, the channel list, a message, a thread reply, the maintained reply count, the two-level thread rule, the announcements rule, the author-only message rule, the cascade from a root message to its replies, the cascade from a channel to its messages, and the audit trail. The hosted HTTP smoke test then exercised the same path through a production build of `apps/web` started against the hosted project: hosted Auth sign-in (`POST /auth/v1/token`), a hosted PostgREST RPC call (`POST /rest/v1/rpc/create_production`), and the `/api/v1` routes for production, channel, message, reply, edit, conflict, announcements, audit trail, and cleanup. Every verification record was removed afterwards, including the temporary Auth users, so hosted operational row counts are back to their pre-verification values (`productions=10`, `production_members=18`, `shots=4`, `channels=0`, `messages=0`).
+
+Two defects were found and fixed during the Phase 6A work. First, the browser suite could not address the message composer unambiguously: the message list and the composer both answered to the label "Message", so a strict locator matched two elements. The lists now carry their own accessible names ("Channel messages" and "Thread replies"), and the composer is addressed through its textbox role. Second, a reply showed its own thread toggle, which opened an empty thread panel and hid the reply count of the root message. A reply now renders without a thread toggle, because a thread is exactly two levels deep.
 
 The following local checks were run during the Phase 5B implementation and documentation verification pass:
 
@@ -356,25 +442,28 @@ Hosted advisors were also read for project `musvexzjhqhbjvanpaus`: security show
 
 ## Client/UI status
 
-| Surface                                    | Implemented                                                                        | Verification / implementation status                                                                                            |
-| ------------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 1 web workflows                      | Sign-in, productions, members, roles, invitations                                  | Browser E2E covers sign-up and production creation; member and invitation flows are untested                                    |
-| Phase 1 mobile workflows                   | Sign-in, secure session, production selection                                      | Code-level checks only; native-device behavior was not run                                                                      |
-| Phase 2 backend/API/database/client        | Database, API, service/repository, and shared client                               | Local unit, integration, database, type, lint, and build checks; hosted Phase 3 contract verified in place                      |
-| Phase 2 web management screens             | Role-aware shell and CRUD flows for all Phase 2 resources                          | Browser E2E covers crew and task creation; typecheck, lint, and build pass                                                      |
-| Phase 2 mobile management screens          | Production hub and list/create/edit/delete resource flows                          | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
-| Phase 3 backend/API/database/client        | Shots/takes/approval database, API, service/repository, and client                 | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                    |
-| Phase 3 web shooting screen                | Shot list/filter/form, take panel, approval action                                 | Browser E2E covers shot creation, take recording, approval, and status filtering                                                |
-| Phase 3 mobile shooting screen             | Shot list/form, nested takes, approval action                                      | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
-| Phase 4 backend/API/database/client        | Cut list database, API, service/repository, summaries, and client                  | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                    |
-| Phase 4 web cut list screen                | Entry list/filter/form, status edits, deletion                                     | Browser E2E covers entry creation, status update, status filtering, and deletion                                                |
-| Phase 4 mobile cut list screen             | Entry list/form and entry CRUD                                                     | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
-| Phase 5A backend/API/database/client       | Budget/department/expense database, API, service/repository, and client            | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                    |
-| Phase 5A web budget and expense screens    | VFX sandbox, shot estimates, departmental budgets, claim lifecycle, receipt upload | Browser E2E covers the projection, the cap update, the shot estimate, the departmental budget, and the claim lifecycle          |
-| Phase 5A mobile budget and expense screens | Sandbox summary, department/estimate/claim cards                                   | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
-| Phase 5B backend/API/database/client       | Moodboard/card database, API, service/repository, and client                       | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                    |
-| Phase 5B web moodboard screen              | Board list, infinite canvas, pan/zoom, drag, card form, and card inspector         | Browser E2E covers board and card creation, a persisted drag, the colour-swatch edit, the card deletion, and the board deletion |
-| Phase 5B mobile moodboard screen           | Board list, board form, canvas viewport with zoom, card list, and card form        | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                   |
+| Surface                                    | Implemented                                                                        | Verification / implementation status                                                                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 1 web workflows                      | Sign-in, productions, members, roles, invitations                                  | Browser E2E covers sign-up and production creation; member and invitation flows are untested                                                  |
+| Phase 1 mobile workflows                   | Sign-in, secure session, production selection                                      | Code-level checks only; native-device behavior was not run                                                                                    |
+| Phase 2 backend/API/database/client        | Database, API, service/repository, and shared client                               | Local unit, integration, database, type, lint, and build checks; hosted Phase 3 contract verified in place                                    |
+| Phase 2 web management screens             | Role-aware shell and CRUD flows for all Phase 2 resources                          | Browser E2E covers crew and task creation; typecheck, lint, and build pass                                                                    |
+| Phase 2 mobile management screens          | Production hub and list/create/edit/delete resource flows                          | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                                 |
+| Phase 3 backend/API/database/client        | Shots/takes/approval database, API, service/repository, and client                 | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                                  |
+| Phase 3 web shooting screen                | Shot list/filter/form, take panel, approval action                                 | Browser E2E covers shot creation, take recording, approval, and status filtering                                                              |
+| Phase 3 mobile shooting screen             | Shot list/form, nested takes, approval action                                      | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                                 |
+| Phase 4 backend/API/database/client        | Cut list database, API, service/repository, summaries, and client                  | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                                  |
+| Phase 4 web cut list screen                | Entry list/filter/form, status edits, deletion                                     | Browser E2E covers entry creation, status update, status filtering, and deletion                                                              |
+| Phase 4 mobile cut list screen             | Entry list/form and entry CRUD                                                     | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                                 |
+| Phase 5A backend/API/database/client       | Budget/department/expense database, API, service/repository, and client            | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                                  |
+| Phase 5A web budget and expense screens    | VFX sandbox, shot estimates, departmental budgets, claim lifecycle, receipt upload | Browser E2E covers the projection, the cap update, the shot estimate, the departmental budget, and the claim lifecycle                        |
+| Phase 5A mobile budget and expense screens | Sandbox summary, department/estimate/claim cards                                   | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                                 |
+| Phase 5B backend/API/database/client       | Moodboard/card database, API, service/repository, and client                       | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                                  |
+| Phase 5B web moodboard screen              | Board list, infinite canvas, pan/zoom, drag, card form, and card inspector         | Browser E2E covers board and card creation, a persisted drag, the colour-swatch edit, the card deletion, and the board deletion               |
+| Phase 5B mobile moodboard screen           | Board list, board form, canvas viewport with zoom, card list, and card form        | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                                 |
+| Phase 6A backend/API/database/client       | Channel/message/thread database, API, service/repository, and client               | Local unit, integration, database, type, lint, and build checks; hosted schema and hosted HTTP path verified                                  |
+| Phase 6A web channel screen                | Channel list, composer, message list, thread panel, and a live Realtime update     | Browser E2E covers channel creation, message posting, the persisted message after a reload, a thread reply, the reply count, and the deletion |
+| Phase 6A mobile channel screen             | Channel list, channel form, message list, and message composer                     | Typecheck, lint, and Expo web export pass; native-device behavior was not run                                                                 |
 
 Both clients invoke the same `@sampada/api-client` methods. The web client supports full nested call-sheet relationship editing; the compact mobile forms expose core call-sheet fields and copy/duplicate existing call sheets. The mobile shot form resolves a scene by typing its scene number because no picker component exists.
 
@@ -490,36 +579,63 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 - [ ] Native-device behavior is verified.
 - [ ] Transactional invitation email is configured and verified.
 
+### Phase 6A backend/API
+
+- [x] Channels support CRUD with production isolation and a name that is unique per production.
+- [x] A channel type is `GENERAL` or `ANNOUNCEMENTS`, and an announcements channel accepts a post only from a caller that holds `channels.manage`.
+- [x] Messages support posting, editing, and deletion with production isolation.
+- [x] A thread has exactly two levels: a reply belongs to the same channel as its root, and a reply can never carry replies of its own.
+- [x] The reply count of a root message is maintained by the database and cannot drift from the stored replies.
+- [x] Only the author of a message can edit or delete it; the author is resolved from the stored row.
+- [x] Reads require `channels.read` and channel management requires `channels.manage`.
+- [x] Communication mutations are transactional and audited (`channel.*`, `message.*` actions).
+- [x] The OpenAPI contract, generated types, and shared client cover the Phase 6A routes.
+- [x] Web and mobile expose the channels through the shared client.
+
+### Phase 6A UI and deployment
+
+- [x] The web channel screen implements the channel list, the channel composer, the message list, the message composer, and the thread panel.
+- [x] The web channel screen subscribes to the channels and the messages of the active production over Realtime.
+- [x] The mobile channel resource implements the channel list, the channel form, the message list, and the message composer.
+- [x] Browser E2E covers the Phase 1-6A web workflows.
+- [x] Hosted Phase 6A catch-up SQL is applied and the hosted database contract is verified.
+- [x] Hosted Auth and API flows are verified end to end over HTTP for the communication workflow, with cleanup.
+- [ ] Native-device behavior is verified.
+- [ ] Transactional invitation email is configured and verified.
+
 ## Pending work
 
 ### Next client task
 
-1. Implement Phase 6 — channels, messages, threads, notifications, and Expo push notifications, with Realtime subscriptions for the published production tables.
+1. Implement Phase 6B — notifications, notification preferences, unit alerts, and Expo push tokens.
 2. Extend the browser suite to casting photo upload, call-sheet duplication, and invitation acceptance.
 3. Verify the mobile flows on a physical iOS and Android device.
 4. Add richer mobile relationship pickers and native casting-photo selection when those platform interactions are validated on-device.
 
 ### Later phases
 
-- Phase 6: channels, messages, threads, notifications, Expo push notifications (and Realtime subscriptions for `shots`/`takes`/`edit_entries`/`expense_claims`/`moodboards`/`moodboard_cards`).
+- Phase 6B: notifications, notification preferences, unit alerts, and Expo push tokens.
 - Phase 7: storage abstraction, R2, Google Drive, and general signed upload/download workflows.
 - Phase 8: production security/performance review, monitoring, backup/recovery, deployment.
 
 ## Known issues and limitations
 
 1. **Invitation email is not implemented.** No email provider credentials or selected provider are configured. The authorized inviter receives the token and acceptance URL directly. This is intentionally documented, not presented as email delivery.
-2. **The hosted project is not CLI-managed.** `20261213093000_phase3_hosted_catchup.sql`, `20261213100000_phase3_private_grants.sql`, `20261213120000_phase4_hosted_catchup.sql`, `20261214092000_phase5_hosted_catchup.sql`, and `20261214101500_phase5b_hosted_catchup.sql` were applied to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection after a `pg_dump` schema-and-data backup, and the hosted database contract was verified in place (signatures, `security invoker`/`security definer` split, execute grants, capability matrix, and a CRUD plus capability-denial round trip). The hosted project has no Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL rather than `supabase db push`. The hosted publishable key in `apps/web/.env.local` was stale (auth requests returned `401 Invalid API key`) and was replaced with the currently enabled key.
+2. **The hosted project is not CLI-managed.** `20261213093000_phase3_hosted_catchup.sql`, `20261213100000_phase3_private_grants.sql`, `20261213120000_phase4_hosted_catchup.sql`, `20261214092000_phase5_hosted_catchup.sql`, `20261214101500_phase5b_hosted_catchup.sql`, and `20261214111500_phase6a_hosted_catchup.sql` were applied to the hosted project (`musvexzjhqhbjvanpaus`) over the Postgres connection after a `pg_dump` schema-and-data backup, and the hosted database contract was verified in place (signatures, `security invoker`/`security definer` split, execute grants, capability matrix, and a CRUD plus capability-denial round trip). The hosted project has no Supabase CLI migration ledger, so future schema changes must be applied as reviewed SQL rather than `supabase db push`. The hosted publishable key in `apps/web/.env.local` was stale (auth requests returned `401 Invalid API key`) and was replaced with the currently enabled key.
 3. **Rate limiting is process-local.** It is not suitable as a distributed production limiter without shared storage.
-4. **Browser E2E is limited to the core workflows.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the editorial cut list, the Phase 5A budget and expense flows, and the Phase 5B moodboard flows. Casting photo upload, call-sheet duplication, invitation acceptance, and mobile flows are not covered by browser tests yet.
+4. **Browser E2E is limited to the core workflows.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the editorial cut list, the Phase 5A budget and expense flows, the Phase 5B moodboard flows, and the Phase 6A channel, message, and thread flows. Casting photo upload, call-sheet duplication, invitation acceptance, and mobile flows are not covered by browser tests yet.
 5. **No native-device test run was performed.** Mobile typecheck, lint, unit checks, and Expo web export are not native-device verification.
-6. **Browser coverage is partial and native-device behavior is unverified.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the cut list, the finance workflow, and the moodboard workflow. Casting photo upload, call-sheet duplication, invitation acceptance, and all native-device flows remain untested.
+6. **Browser coverage is partial and native-device behavior is unverified.** Playwright covers sign-up, production creation, crew and task creation, the shooting workflow, the cut list, the finance workflow, the moodboard workflow, and the communication workflow. Casting photo upload, call-sheet duplication, invitation acceptance, and all native-device flows remain untested.
 7. **External media providers are deferred.** Casting photos, expense receipts, and moodboard images use private Supabase Storage; R2 and Google Drive are not configured or implemented. Shot clip filenames are metadata only.
-8. **No Realtime client subscriptions.** `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, `moodboard_cards`, and `production_events` are published, but no application code subscribes yet.
+8. **Realtime subscriptions cover the communication tables only.** `channels` and `messages` are published and subscribed by the web client, scoped to the active production. `shots`, `takes`, `edit_entries`, `production_budgets`, `departments`, `expense_claims`, `moodboards`, `moodboard_cards`, and `production_events` are published, but no application code subscribes to them yet.
 9. **Hosted Auth hardening is untouched.** Leaked-password protection is disabled on the hosted project; enabling it is a dashboard setting, not a repository change.
 10. **Deleting a production does not delete its storage objects.** The casting photos, expense receipts, and moodboard images stay in their private buckets, unreachable because the storage policies resolve the production from the object path and the production no longer exists, but they are still billed storage. Deleting an expense claim does remove its receipt, and deleting a moodboard card or board removes the image objects of its cards. The same gap already existed for casting photos in Phase 2; fixing it for every bucket requires an app-level or service-role cleanup path that does not exist yet.
 11. **The VFX sandbox is an estimate sandbox, not an accounting ledger.** It projects persisted per-shot estimates against a cap. It does not book, post, or settle money, and it has no notion of invoices, vendors, or payment runs.
 12. **The moodboard canvas is not realtime collaborative.** The board is refreshed on demand. The per-card `version` protects against silent overwrites, but there are no live cursors, no presence, and no server push of layout changes.
 13. **The moodboard grid step is duplicated on purpose.** `MOODBOARD_GRID_SIZE` in `@sampada/types` and `private.snap_to_moodboard_grid` in PostgreSQL must stay in sync; the client snaps for a responsive drag and the database snaps for canonical storage. `scripts/build-phase5b-hosted-catchup.py` fails when the hosted function bodies drift from the migrations, but nothing checks the TypeScript constant against the SQL body.
+14. **A thread is exactly two levels deep.** A reply references a root message of the same channel, so a reply can never carry replies of its own and a reply can never cross channels. The API rejects a reply to a reply with `404 NOT_FOUND`.
+15. **The reply count lives in the database.** `private.maintain_message_reply_count` owns the counter, so the application cannot report a thread size that differs from the stored replies.
+16. **A message author is never taken from the request.** A new message is authored by the authenticated user, and an edit or a delete is authorized against the author stored in the row.
 
 ## Architectural decisions
 
@@ -549,13 +665,18 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 - Audit/event history survives production deletion.
 - Shared packages export TypeScript source.
 - `docs/openapi.yaml` is the contract source and generated client types are committed.
+- A thread has exactly two levels: a reply references a root message of the same channel through a composite foreign key.
+- The reply count of a root message is maintained by the database, not by the application.
+- The message author is resolved from the stored row; the API never accepts a caller-supplied author.
+- The announcements rule is applied in one place, `private.assert_can_post_in_channel`, which every posting path calls.
+- Realtime subscriptions are scoped to the communication tables and to the active production.
 - The strict four-color design system contains only `#111111`, `#191919`, `#7F7F7F`, and `#FFFFFF`, with zero radius and Manrope.
 
 ## Required external credentials
 
 | Integration                          | Status                                   | Requirement                                                                                               |
 | ------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Hosted Supabase project              | Reachable; Phase 5B applied and verified | Keep the hosted schema in sync as reviewed SQL and re-run the hosted HTTP smoke test after schema changes |
+| Hosted Supabase project              | Reachable; Phase 6A applied and verified | Keep the hosted schema in sync as reviewed SQL and re-run the hosted HTTP smoke test after schema changes |
 | Transactional email provider         | Unconfigured                             | Provider selection, account, sender/domain, API credentials                                               |
 | Cloudflare R2                        | Deferred to Phase 7                      | Account ID, bucket, endpoint, access/secret keys                                                          |
 | Google Drive OAuth                   | Deferred to Phase 7                      | OAuth client ID/secret and redirect configuration                                                         |
@@ -564,7 +685,7 @@ Both clients invoke the same `@sampada/api-client` methods. The web client suppo
 ## Next implementation tasks
 
 1. Keep all changes uncommitted unless the repository owner explicitly requests a commit.
-2. Implement Phase 6 — channels, messages, threads, notifications, and Expo push notifications.
+2. Implement Phase 6B — notifications, notification preferences, unit alerts, and Expo push tokens.
 3. Re-run the hosted HTTP smoke test (hosted Auth → hosted PostgREST → `/api/v1`) after any further hosted schema change.
 4. Extend browser E2E coverage to casting, call sheets, and invitations.
 5. Verify the mobile flows on physical iOS and Android devices.
